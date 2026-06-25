@@ -1,0 +1,15 @@
+[Unit]
+Description=Dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dakrist
+WorkingDirectory=/home/dakrist/dashboard/backend
+ExecStart=/usr/bin/python3 /home/dakrist/dashboard/backend/app.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
