@@ -1,0 +1,10 @@
+# Python
+__pycache__/
+*.pyc
+
+# SQLite status-log (genereres på Pi'en)
+backend/dashboard.db
+
+# Node (når frontend bliver React) — bemærk: frontend/dist/ COMMITTES bevidst
+node_modules/
+frontend/.vite/
