@@ -109,4 +109,12 @@ if __name__ == "__main__":
     # that serves; the parent only watches files. Start the poller in the server only.
     if not reloader or os.environ.get("BOTTLE_CHILD"):
         poller.start()
-    app.run(host="127.0.0.1", port=5000, debug=False, reloader=reloader)
+    # quiet only silences the per-request access log (about 12k journald lines a day);
+    # tracebacks and our own logging lines are unaffected.
+    app.run(
+        host="127.0.0.1",
+        port=5000,
+        debug=False,
+        reloader=reloader,
+        quiet=commands.ENV != "dev",
+    )

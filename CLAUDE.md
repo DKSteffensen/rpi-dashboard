@@ -4,7 +4,7 @@ Homelab control dashboard: shows whether P53 and Battlestation are online, and c
 
 ## Current status
 
-Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committed `frontend/dist/`. Mock mode (`DASHBOARD_ENV=dev`), `GET /api/health` and the background poller (`backend/poller.py`: in-memory cache, flap protection, burst mode after wake/shutdown) exist; `/api/status` only reads the cache. SQLite gets one row per machine at startup and then only on state transitions, written from the poller thread. Bottle binds to `127.0.0.1`. POSTs without `Content-Type: application/json` get 415 (one `before_request` hook in `app.py`). `deploy.sh` builds the frontend, verifies `dist/` is committed, pushes, restarts the Pi and smoke-tests `/api/health`; it has been dry-run tested but not yet run for real. Update this section when things change.
+Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committed `frontend/dist/`. Mock mode (`DASHBOARD_ENV=dev`), `GET /api/health` and the background poller (`backend/poller.py`: in-memory cache, flap protection, burst mode after wake/shutdown) exist; `/api/status` only reads the cache. SQLite gets one row per machine at startup and then only on state transitions, written from the poller thread. Bottle binds to `127.0.0.1` and, outside dev, doesn't log requests (poller lines and errors still reach journald). POSTs without `Content-Type: application/json` get 415 (one `before_request` hook in `app.py`). `deploy.sh` builds the frontend, verifies `dist/` is committed, pushes, restarts the Pi and smoke-tests `/api/health`; it has been dry-run tested but not yet run for real. Update this section when things change.
 
 ## Roles
 
@@ -76,7 +76,7 @@ npm run dev   # Vite proxies /api -> http://127.0.0.1:5000
 - In dev mode, `commands.py` swaps in `mock.py`: wake sets a machine online and shutdown sets it offline after a ~6 s simulated delay, nothing leaves the process.
 - The poller assumes a single-process server (Bottle's default wsgiref). Under a multi-process server every worker would run its own poller and cache (duplicate pings and DB rows). Don't change the server without redesigning this.
 - Minimize SD-card writes on the Pi. Never write to SQLite per request. One background thread polls status and only state *changes* are logged.
-- Bottle binds to `127.0.0.1`. Caddy is the only entry point.
+- Bottle binds to `127.0.0.1` and, outside dev, doesn't log requests (poller lines and errors still reach journald). Caddy is the only entry point.
 - POST endpoints reject requests without `Content-Type: application/json` (CSRF guard).
 - Never edit `frontend/dist/` by hand. Rebuild it and commit it together with the source change that caused it.
 - Changes to `dashboard.service` don't reach the Pi via `git pull`. Tell Daniel it needs a manual install.
