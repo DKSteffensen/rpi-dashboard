@@ -1,39 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
-import { fetchStatus, postAction, type ActionType, type Status } from "./api";
+import { postAction, type ActionType } from "./api";
 import MachineCard, { type Machine } from "./MachineCard";
-
-const POLL_MS = 7000;
+import { usePolling } from "./usePolling";
 
 export default function App() {
-  // null until the first response: the machine list comes from the backend.
-  const [status, setStatus] = useState<Status | null>(null);
-  const [updated, setUpdated] = useState("opdaterer…");
-
-  const poll = useCallback(async () => {
-    try {
-      setStatus(await fetchStatus());
-      setUpdated("opdateret " + new Date().toLocaleTimeString("da-DK"));
-    } catch {
-      setUpdated("kunne ikke nå backend");
-    }
-  }, []);
-
-  useEffect(() => {
-    poll();
-    const id = setInterval(poll, POLL_MS);
-    return () => clearInterval(id);
-  }, [poll]);
+  // status is null until the first response: the machine list comes from the backend.
+  const { status, updated, burst } = usePolling();
 
   async function onAction(type: ActionType, machine: Machine) {
     if (type === "shutdown" && !confirm(`Luk ${machine.name} ned?`)) return;
     try {
       const data = await postAction(type, machine.key);
-      if (!data.ok) alert(`Fejl: ${data.error || "ukendt"}`);
+      if (data.ok) burst(); // poll fast until the machine has changed state
+      else alert(`Fejl: ${data.error || "ukendt"}`);
     } catch {
       alert("Kunne ikke nå backend");
     }
-    // Hurtig refresh så status afspejler handlingen
-    setTimeout(poll, 1500);
   }
 
   return (
@@ -56,7 +37,7 @@ export default function App() {
           ))}
         </main>
       )}
-      <footer>Tailscale only · poller hvert 7. sek</footer>
+      <footer>Tailscale only</footer>
     </>
   );
 }
