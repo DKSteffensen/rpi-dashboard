@@ -66,7 +66,6 @@ header p { color: var(--muted); font-size: 0.85rem; margin-top: 0.35rem; }
 }
 .status.online .dot { background: var(--green); animation: pulse 2s infinite; }
 .status.offline .dot { background: var(--red); }
-.status.unknown .dot { background: var(--muted); }
 
 @keyframes pulse {
   0%, 100% { opacity: 1; }
@@ -101,6 +100,8 @@ footer {
   color: var(--muted);
   font-size: 0.75rem;
 }
+
+.placeholder { color: var(--muted); font-size: 0.85rem; }
 
 /* React mounts here; keep header/main/footer as direct flex children of body */
 #root { display: contents; }

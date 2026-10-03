@@ -4,20 +4,18 @@ export type Machine = { key: string; name: string; ip: string };
 
 type Props = {
   machine: Machine;
-  online: boolean | null;
+  online: boolean;
   onAction: (type: ActionType, machine: Machine) => void;
 };
 
 export default function MachineCard({ machine, online, onAction }: Props) {
-  const cls = online === true ? "online" : online === false ? "offline" : "unknown";
-  const label = online === true ? "Online" : online === false ? "Offline" : "Ukendt";
   return (
     <div className="card">
       <div className="card-head">
         <h2>{machine.name}</h2>
-        <span className={`status ${cls}`}>
+        <span className={`status ${online ? "online" : "offline"}`}>
           <span className="dot"></span>
-          {label}
+          {online ? "Online" : "Offline"}
         </span>
       </div>
       <div className="actions">
@@ -26,7 +24,7 @@ export default function MachineCard({ machine, online, onAction }: Props) {
         </button>
         <button
           className="shutdown"
-          disabled={online !== true}
+          disabled={!online}
           onClick={() => onAction("shutdown", machine)}
         >
           Shutdown

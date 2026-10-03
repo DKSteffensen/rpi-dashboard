@@ -47,13 +47,19 @@ def health():
 
 @app.route("/api/status")
 def status():
-    """{ "p53": {"online": bool, "name": ..., "checked_at": unix}, "bs": {...} }
+    """{ "p53": {"online": bool, "name": ..., "ip": ..., "checked_at": unix}, "bs": {...} }
 
-    Reads the poller's cache only; never probes.
+    Reads the poller's cache only; never probes. The machines (and their order)
+    come from commands.MACHINES, which is the only place they are defined.
     """
     snap = poller.snapshot()
     return {
-        key: {"online": snap[key]["online"], "name": m["name"], "checked_at": snap[key]["checked_at"]}
+        key: {
+            "online": snap[key]["online"],
+            "name": m["name"],
+            "ip": m["ip"],
+            "checked_at": snap[key]["checked_at"],
+        }
         for key, m in commands.MACHINES.items()
     }
 

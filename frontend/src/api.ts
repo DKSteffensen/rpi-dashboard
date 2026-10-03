@@ -1,4 +1,6 @@
-export type Status = Record<string, { online: boolean; name: string }>;
+export type MachineStatus = { online: boolean; name: string; ip: string; checked_at: number };
+// Keyed by machine id, in the order the backend returns them.
+export type Status = Record<string, MachineStatus>;
 export type ActionType = "wake" | "shutdown";
 export type ActionResult = { ok: boolean; error?: string };
 
