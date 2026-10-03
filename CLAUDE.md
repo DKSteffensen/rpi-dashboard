@@ -4,7 +4,7 @@ Homelab control dashboard: shows whether P53 and Battlestation are online, and c
 
 ## Current status
 
-Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committed `frontend/dist/`. Mock mode (`DASHBOARD_ENV=dev`), `GET /api/health` and the background poller (`backend/poller.py`: in-memory cache, flap protection, burst mode after wake/shutdown) exist; `/api/status` only reads the cache. Not done yet: transition-only SQLite logging (nothing is logged at the moment), binding to `127.0.0.1`, and the backend CSRF check (the frontend already sends `Content-Type: application/json`). `deploy.sh` builds the frontend, verifies `dist/` is committed, pushes, restarts the Pi and smoke-tests `/api/health`; it has been dry-run tested but not yet run for real. Update this section when things land.
+Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committed `frontend/dist/`. Mock mode (`DASHBOARD_ENV=dev`), `GET /api/health` and the background poller (`backend/poller.py`: in-memory cache, flap protection, burst mode after wake/shutdown) exist; `/api/status` only reads the cache. SQLite gets one row per machine at startup and then only on state transitions, written from the poller thread. Not done yet: binding to `127.0.0.1`, and the backend CSRF check (the frontend already sends `Content-Type: application/json`). `deploy.sh` builds the frontend, verifies `dist/` is committed, pushes, restarts the Pi and smoke-tests `/api/health`; it has been dry-run tested but not yet run for real. Update this section when things land.
 
 ## Roles
 

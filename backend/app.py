@@ -4,7 +4,6 @@ import os
 from bottle import Bottle, HTTPError, response, static_file
 
 import commands
-import db
 from poller import Poller
 
 logging.basicConfig(
@@ -15,8 +14,6 @@ logging.basicConfig(
 app = Bottle()
 DIST = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
 poller = Poller(commands.probe, commands.MACHINES)
-
-db.init()
 
 
 # ---- API ----------------------------------------------------------------
