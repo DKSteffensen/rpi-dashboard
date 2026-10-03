@@ -4,7 +4,7 @@ Homelab control dashboard: shows whether P53 and Battlestation are online, and c
 
 ## Current status
 
-Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committed `frontend/dist/`. Mock mode (`DASHBOARD_ENV=dev`) and `GET /api/health` exist. Not done yet: background poller (`/api/status` still pings and writes to SQLite per request), binding to `127.0.0.1`, the backend CSRF check (the frontend already sends `Content-Type: application/json`), and the build step in `deploy.sh`. Update this section when they land.
+Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committed `frontend/dist/`. Mock mode (`DASHBOARD_ENV=dev`) and `GET /api/health` exist. Not done yet: background poller (`/api/status` still pings and writes to SQLite per request), binding to `127.0.0.1`, and the backend CSRF check (the frontend already sends `Content-Type: application/json`). `deploy.sh` builds the frontend, verifies `dist/` is committed, pushes, restarts the Pi and smoke-tests `/api/health`; it has been dry-run tested but not yet run for real. Update this section when things land.
 
 ## Roles
 
@@ -76,6 +76,20 @@ npm run dev   # Vite proxies /api -> http://127.0.0.1:5000
 - Never edit `frontend/dist/` by hand. Rebuild it and commit it together with the source change that caused it.
 - Changes to `dashboard.service` don't reach the Pi via `git pull`. Tell Daniel it needs a manual install.
 - Never deploy on your own. Deploy only via `./deploy.sh`, and only when Daniel asks.
+
+## Deploying
+
+`./deploy.sh` takes committed work on `main` to the Pi. It never commits anything itself. Steps:
+
+1. Preflight: repo root, branch `main`, clean working tree (untracked files count), `npm`/`curl`/`jq`/`ssh` present.
+2. `npm ci && npm run build` in `frontend/`. If `frontend/dist/` then differs from what is committed, it aborts: dist must be rebuilt and committed together with the source change.
+3. Reads the Pi's current commit over ssh (the rollback target), then `git push origin main`.
+4. On the Pi: `git pull --ff-only && sudo systemctl restart dashboard`, then checks the Pi's HEAD equals the pushed commit. Needs passwordless `sudo systemctl restart dashboard` for `dakrist` on the Pi.
+5. Smoke test: polls `https://dashboard.dakrist.dev/api/health` for about 30 s. Passes only if `ok` is true and `env` is `"prod"`. On success it prints the deployed commit hash.
+
+If anything fails after the push, it prints the previous commit hash and the exact rollback commands. There is no automatic rollback.
+
+`./deploy.sh --dry-run` runs the preflight and the build for real and only prints the push/ssh/curl steps. Overrides: `PI_HOST` (default `dakrist@100.86.209.51`), `PI_DIR` (default `/home/dakrist/dashboard`).
 
 ## Definition of done
 
