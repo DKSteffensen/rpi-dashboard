@@ -87,4 +87,4 @@ if __name__ == "__main__":
     # that serves; the parent only watches files. Start the poller in the server only.
     if not reloader or os.environ.get("BOTTLE_CHILD"):
         poller.start()
-    app.run(host="0.0.0.0", port=5000, debug=False, reloader=reloader)
+    app.run(host="127.0.0.1", port=5000, debug=False, reloader=reloader)
