@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchStatus, type Status } from "./api";
+import type { Freshness } from "./Footer";
 
 const POLL_MS = 5000; // normal interval
 const BURST_POLL_MS = 2000; // after a wake/shutdown, matching the backend's burst
@@ -15,6 +16,7 @@ const BURST_MS = 90_000; // how long the faster interval lasts
 export function usePolling() {
   const [status, setStatus] = useState<Status | null>(null);
   const [updated, setUpdated] = useState("opdaterer…");
+  const [freshness, setFreshness] = useState<Freshness>(null);
   const burstRef = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -37,10 +39,16 @@ export function usePolling() {
       if (inFlight || stopped) return;
       inFlight = true;
       try {
-        const data = await fetchStatus();
+        const { status: data, serverTime } = await fetchStatus();
         if (!stopped) {
           setStatus(data);
           setUpdated("opdateret " + new Date().toLocaleTimeString("da-DK"));
+          const checked = Object.values(data).map((m) => m.checked_at);
+          if (checked.length > 0) {
+            // Server clock vs server stamp; the browser clock is only a fallback.
+            const now = serverTime ?? Date.now() / 1000;
+            setFreshness({ ageAtFetch: Math.max(0, now - Math.max(...checked)), stamp: performance.now() });
+          }
         }
       } catch {
         if (!stopped) setUpdated("kunne ikke nå backend");
@@ -77,5 +85,5 @@ export function usePolling() {
 
   const burst = useCallback(() => burstRef.current(), []);
 
-  return { status, updated, burst };
+  return { status, updated, freshness, burst };
 }

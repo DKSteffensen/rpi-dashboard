@@ -4,9 +4,14 @@ export type Status = Record<string, MachineStatus>;
 export type ActionType = "wake" | "shutdown";
 export type ActionResult = { ok: boolean; error?: string };
 
-export async function fetchStatus(): Promise<Status> {
+// serverTime is the server's clock (Date header, unix seconds) or null if it is missing.
+// checked_at is stamped by the backend, so ages must be measured against the same clock.
+export type StatusResponse = { status: Status; serverTime: number | null };
+
+export async function fetchStatus(): Promise<StatusResponse> {
   const res = await fetch("/api/status");
-  return res.json();
+  const parsed = Date.parse(res.headers.get("Date") ?? "");
+  return { status: await res.json(), serverTime: Number.isNaN(parsed) ? null : parsed / 1000 };
 }
 
 export async function postAction(type: ActionType, key: string): Promise<ActionResult> {

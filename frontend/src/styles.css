@@ -99,7 +99,9 @@ footer {
   margin-top: 2.5rem;
   color: var(--muted);
   font-size: 0.75rem;
+  text-align: center;
 }
+footer .stale { color: var(--red); margin-top: 0.35rem; }
 
 .placeholder { color: var(--muted); font-size: 0.85rem; }
 

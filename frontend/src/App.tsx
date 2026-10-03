@@ -1,10 +1,11 @@
 import { postAction, type ActionType } from "./api";
+import Footer from "./Footer";
 import MachineCard, { type Machine } from "./MachineCard";
 import { usePolling } from "./usePolling";
 
 export default function App() {
   // status is null until the first response: the machine list comes from the backend.
-  const { status, updated, burst } = usePolling();
+  const { status, updated, freshness, burst } = usePolling();
 
   async function onAction(type: ActionType, machine: Machine) {
     if (type === "shutdown" && !confirm(`Luk ${machine.name} ned?`)) return;
@@ -37,7 +38,7 @@ export default function App() {
           ))}
         </main>
       )}
-      <footer>Tailscale only</footer>
+      <Footer freshness={freshness} />
     </>
   );
 }
