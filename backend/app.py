@@ -1,7 +1,9 @@
 import logging
 import os
 
-from bottle import Bottle, HTTPError, response, static_file
+import json
+
+from bottle import Bottle, HTTPError, HTTPResponse, request, response, static_file
 
 import commands
 from poller import Poller
@@ -14,6 +16,26 @@ logging.basicConfig(
 app = Bottle()
 DIST = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
 poller = Poller(commands.probe, commands.MACHINES)
+
+
+# ---- CSRF guard ---------------------------------------------------------
+
+@app.hook("before_request")
+def require_json_content_type():
+    """Reject POSTs that aren't application/json (a charset suffix is fine).
+
+    A cross-site HTML form can't send that content type without a CORS
+    preflight, so this blocks simple cross-site POSTs for every endpoint.
+    """
+    if request.method != "POST":
+        return
+    mime = request.content_type.split(";")[0].strip().lower()
+    if mime != "application/json":
+        raise HTTPResponse(
+            body=json.dumps({"ok": False, "error": "Content-Type skal være application/json"}),
+            status=415,
+            headers={"Content-Type": "application/json"},
+        )
 
 
 # ---- API ----------------------------------------------------------------
