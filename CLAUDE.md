@@ -4,7 +4,7 @@ Homelab control dashboard: shows whether P53 and Battlestation are online, and c
 
 ## Current status
 
-Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committed `frontend/dist/`. Mock mode (`DASHBOARD_ENV=dev`) and `GET /api/health` exist. Not done yet: background poller (`/api/status` still pings and writes to SQLite per request), binding to `127.0.0.1`, and the backend CSRF check (the frontend already sends `Content-Type: application/json`). `deploy.sh` builds the frontend, verifies `dist/` is committed, pushes, restarts the Pi and smoke-tests `/api/health`; it has been dry-run tested but not yet run for real. Update this section when things land.
+Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committed `frontend/dist/`. Mock mode (`DASHBOARD_ENV=dev`), `GET /api/health` and the background poller (`backend/poller.py`: in-memory cache, flap protection, burst mode after wake/shutdown) exist; `/api/status` only reads the cache. Not done yet: transition-only SQLite logging (nothing is logged at the moment), binding to `127.0.0.1`, and the backend CSRF check (the frontend already sends `Content-Type: application/json`). `deploy.sh` builds the frontend, verifies `dist/` is committed, pushes, restarts the Pi and smoke-tests `/api/health`; it has been dry-run tested but not yet run for real. Update this section when things land.
 
 ## Roles
 
@@ -35,7 +35,9 @@ Production: Caddy terminates HTTPS and proxies to Bottle on port 5000. systemd s
 ```
 backend/
   app.py             # Bottle app: API routes + serves frontend/dist
-  commands.py        # MACHINES config + ping / wake / shutdown
+  commands.py        # MACHINES config + probe / wake / shutdown (real)
+  mock.py            # in-memory probe / wake / shutdown for DASHBOARD_ENV=dev
+  poller.py          # background poller + status cache
   db.py              # SQLite status log
   dashboard.service  # reference copy of the systemd unit on the Pi
   requirements.txt
@@ -58,6 +60,8 @@ uv pip install -r requirements.txt
 DASHBOARD_ENV=dev .venv/bin/python app.py
 ```
 
+In dev the Bottle reloader is on: saving a backend `.py` file restarts the server (mock state resets). The poller only starts in the serving child process.
+
 Frontend:
 
 ```bash
@@ -69,7 +73,8 @@ npm run dev   # Vite proxies /api -> http://127.0.0.1:5000
 ## Rules
 
 - Never execute real machine commands from Battlestation: no `wakeonlan`, no `ssh` to homelab hosts, no `poweroff`, no `sudo`. Always start the backend with `DASHBOARD_ENV=dev`.
-- In dev mode, `commands.py` simulates the machines in memory: wake sets a machine online, shutdown sets it offline, nothing leaves the process.
+- In dev mode, `commands.py` swaps in `mock.py`: wake sets a machine online and shutdown sets it offline after a ~6 s simulated delay, nothing leaves the process.
+- The poller assumes a single-process server (Bottle's default wsgiref). Under a multi-process server every worker would run its own poller and cache (duplicate pings and DB rows). Don't change the server without redesigning this.
 - Minimize SD-card writes on the Pi. Never write to SQLite per request. One background thread polls status and only state *changes* are logged.
 - Bottle binds to `127.0.0.1`. Caddy is the only entry point.
 - POST endpoints reject requests without `Content-Type: application/json` (CSRF guard).

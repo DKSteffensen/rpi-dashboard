@@ -1,12 +1,20 @@
+import logging
 import os
 
 from bottle import Bottle, HTTPError, response, static_file
 
 import commands
 import db
+from poller import Poller
+
+logging.basicConfig(
+    level=logging.DEBUG if commands.ENV == "dev" else logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
 
 app = Bottle()
 DIST = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
+poller = Poller(commands.probe, commands.MACHINES)
 
 db.init()
 
@@ -20,13 +28,15 @@ def health():
 
 @app.route("/api/status")
 def status():
-    """{ "p53": {"online": bool, "name": ...}, "bs": {...} }"""
-    result = {}
-    for key, m in commands.MACHINES.items():
-        online = commands.ping(m["ip"])
-        db.log_status(key, online)
-        result[key] = {"online": online, "name": m["name"]}
-    return result
+    """{ "p53": {"online": bool, "name": ..., "checked_at": unix}, "bs": {...} }
+
+    Reads the poller's cache only; never probes.
+    """
+    snap = poller.snapshot()
+    return {
+        key: {"online": snap[key]["online"], "name": m["name"], "checked_at": snap[key]["checked_at"]}
+        for key, m in commands.MACHINES.items()
+    }
 
 
 @app.post("/api/wake/<key>")
@@ -35,6 +45,7 @@ def wake(key):
         raise HTTPError(404, "ukendt maskine")
     try:
         commands.wake(key)
+        poller.burst(key)
         return {"ok": True}
     except Exception as e:
         response.status = 500
@@ -47,6 +58,7 @@ def shutdown(key):
         raise HTTPError(404, "ukendt maskine")
     try:
         commands.shutdown(key)
+        poller.burst(key)
         return {"ok": True}
     except Exception as e:
         response.status = 500
@@ -73,4 +85,9 @@ def root_files(filename):
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    reloader = commands.ENV == "dev"
+    # With the reloader, Bottle re-runs this script in a child (BOTTLE_CHILD=true)
+    # that serves; the parent only watches files. Start the poller in the server only.
+    if not reloader or os.environ.get("BOTTLE_CHILD"):
+        poller.start()
+    app.run(host="0.0.0.0", port=5000, debug=False, reloader=reloader)

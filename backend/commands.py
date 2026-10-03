@@ -1,15 +1,15 @@
-"""Maskine-kommandoer: ping (status), Wake-on-LAN og SSH shutdown.
+"""Machine commands: probe (status), Wake-on-LAN and SSH shutdown.
 
-Kører på Pi'en. Alle kald er korte og fejl-tolerante — frontend skal aldrig
-hænge fordi en maskine er offline.
+Runs on the Pi. All calls are short and fault-tolerant; nothing here may hang
+a request because a machine is offline. With DASHBOARD_ENV=dev the
+implementations are swapped for the in-memory simulation in mock.py.
 """
 import os
 import subprocess
 
-# DASHBOARD_ENV=dev: maskinerne simuleres i hukommelsen, ingen subprocess kaldes.
 ENV = "dev" if os.environ.get("DASHBOARD_ENV") == "dev" else "prod"
 
-# Kilde til sandhed for de to maskiner. Nøglerne (p53/bs) bruges i API-routes.
+# Source of truth for the machines. Keys (p53/bs) are used in API routes and the DB.
 MACHINES = {
     "p53": {
         "name": "P53",
@@ -28,25 +28,14 @@ MACHINES = {
 }
 
 
-# Simuleret tilstand (kun dev): key -> online
-_mock_online = {key: False for key in MACHINES}
-
-if ENV == "dev":
-    print("DASHBOARD_ENV=dev: machine commands are mocked")
-
-
-def ping(ip):
-    """True hvis maskinen svarer på én ping inden for 2 sek."""
-    if ENV == "dev":
-        return any(
-            _mock_online[key] for key, m in MACHINES.items() if m["ip"] == ip
-        )
+def probe(key):
+    """True if the machine answers one ping within 1 s."""
     try:
         result = subprocess.run(
-            ["ping", "-c1", "-W2", ip],
+            ["ping", "-c1", "-W1", MACHINES[key]["ip"]],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=5,
+            timeout=3,
         )
         return result.returncode == 0
     except Exception:
@@ -54,19 +43,13 @@ def ping(ip):
 
 
 def wake(key):
-    """Send WoL magic packet. Kaster ved fejl (fanges i app.py)."""
-    if ENV == "dev":
-        _mock_online[key] = True
-        return
+    """Send a WoL magic packet. Raises on failure (caught in app.py)."""
     mac = MACHINES[key]["mac"]
     subprocess.run(["wakeonlan", mac], timeout=5, check=True)
 
 
 def shutdown(key):
-    """Luk maskinen ned via SSH. Kaster ved fejl (fanges i app.py)."""
-    if ENV == "dev":
-        _mock_online[key] = False
-        return
+    """Shut the machine down over SSH. Raises on failure (caught in app.py)."""
     m = MACHINES[key]
     target = "{}@{}".format(m["ssh_user"], m["ip"])
     subprocess.run(
@@ -74,3 +57,8 @@ def shutdown(key):
         timeout=10,
         check=True,
     )
+
+
+# The one place dev mode is decided: swap in the simulation.
+if ENV == "dev":
+    from mock import probe, shutdown, wake  # noqa: E402,F401,F811
