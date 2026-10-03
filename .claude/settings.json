@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(ssh:*)",
+      "Bash(scp:*)",
+      "Bash(wakeonlan:*)",
+      "Bash(sudo:*)",
+      "Bash(poweroff:*)"
+    ],
+    "ask": [
+      "Bash(./deploy.sh:*)",
+      "Bash(git push:*)"
+    ]
+  }
+}

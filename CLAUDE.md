@@ -1,0 +1,88 @@
+# rpi-dashboard
+
+Homelab control dashboard: shows whether P53 and Battlestation are online, and can wake (WoL) or shut them down.
+
+## Current status
+
+Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committed `frontend/dist/`. Mock mode (`DASHBOARD_ENV=dev`) and `GET /api/health` exist. Not done yet: background poller (`/api/status` still pings and writes to SQLite per request), binding to `127.0.0.1`, the backend CSRF check (the frontend already sends `Content-Type: application/json`), and the build step in `deploy.sh`. Update this section when they land.
+
+## Roles
+
+Daniel owns the project and makes the decisions. You write the code. Explain choices in plain language, state trade-offs, and ask before changing architecture, adding dependencies, or expanding scope.
+
+## Environments
+
+| | Development | Production |
+|---|---|---|
+| Machine | Battlestation (CachyOS, x86_64) | Raspberry Pi 1 Model B (ARMv6, 512 MB RAM, 8 GB microSD) |
+| Path | `/mnt/Development/Projects/Web/rpi-dashboard` | `/home/dakrist/dashboard` |
+| Python | 3.13 in a `uv` venv (system Python is 3.14, don't use it) | 3.13.5, system `/usr/bin/python3` |
+| Node | 24 LTS | none (ARMv6 unsupported) |
+| Machine commands | mocked (`DASHBOARD_ENV=dev`) | real |
+| URL | `http://localhost:5173` (Vite) | `https://dashboard.dakrist.dev` (Tailscale only) |
+
+Production: Caddy terminates HTTPS and proxies to Bottle on port 5000. systemd service `dashboard` runs `backend/app.py` as user `dakrist`. Single user, no auth: Tailscale is the access control.
+
+## Stack
+
+- Backend: Python 3.13, Bottle 0.13.4 (pinned), `sqlite3` from stdlib. No other runtime dependencies without Daniel's approval; the Pi can't build native extensions.
+- Frontend: React + Vite + TypeScript. Built on Battlestation; `frontend/dist/` is committed because the Pi can't build.
+- UI text in Danish. Code, comments and commit messages in English.
+- Dark theme (`#0f1117` background), minimal and clean. No UI libraries unless approved.
+
+## Layout
+
+```
+backend/
+  app.py             # Bottle app: API routes + serves frontend/dist
+  commands.py        # MACHINES config + ping / wake / shutdown
+  db.py              # SQLite status log
+  dashboard.service  # reference copy of the systemd unit on the Pi
+  requirements.txt
+frontend/
+  src/               # React + TS source
+  dist/              # build output: committed, never edited by hand
+deploy.sh
+```
+
+Machine IDs are `p53` and `bs`, defined once in `commands.MACHINES`. Use these IDs everywhere (API paths, frontend, DB).
+
+## Running locally
+
+Backend (Daniel uses fish: `source .venv/bin/activate.fish`):
+
+```bash
+cd backend
+uv venv --python 3.13 .venv
+uv pip install -r requirements.txt
+DASHBOARD_ENV=dev .venv/bin/python app.py
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm install
+npm run dev   # Vite proxies /api -> http://127.0.0.1:5000
+```
+
+## Rules
+
+- Never execute real machine commands from Battlestation: no `wakeonlan`, no `ssh` to homelab hosts, no `poweroff`, no `sudo`. Always start the backend with `DASHBOARD_ENV=dev`.
+- In dev mode, `commands.py` simulates the machines in memory: wake sets a machine online, shutdown sets it offline, nothing leaves the process.
+- Minimize SD-card writes on the Pi. Never write to SQLite per request. One background thread polls status and only state *changes* are logged.
+- Bottle binds to `127.0.0.1`. Caddy is the only entry point.
+- POST endpoints reject requests without `Content-Type: application/json` (CSRF guard).
+- Never edit `frontend/dist/` by hand. Rebuild it and commit it together with the source change that caused it.
+- Changes to `dashboard.service` don't reach the Pi via `git pull`. Tell Daniel it needs a manual install.
+- Never deploy on your own. Deploy only via `./deploy.sh`, and only when Daniel asks.
+
+## Definition of done
+
+A change is done when:
+
+1. `npm run build` passes (includes the TypeScript check)
+2. The backend starts with `DASHBOARD_ENV=dev` and `GET /api/health` returns ok
+3. The changed behaviour has been tried in the browser against mock mode
+4. `frontend/dist/` is rebuilt and committed with the source change
+5. You have summarized for Daniel what changed and anything he must do manually
