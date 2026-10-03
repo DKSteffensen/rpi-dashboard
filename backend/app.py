@@ -13,6 +13,11 @@ db.init()
 
 # ---- API ----------------------------------------------------------------
 
+@app.route("/api/health")
+def health():
+    return {"ok": True, "env": commands.ENV}
+
+
 @app.route("/api/status")
 def status():
     """{ "p53": {"online": bool, "name": ...}, "bs": {...} }"""

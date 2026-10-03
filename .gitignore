@@ -1,4 +1,5 @@
 # Python
+backend/.venv/
 __pycache__/
 *.pyc
 
@@ -8,3 +9,4 @@ backend/dashboard.db
 # Node (når frontend bliver React) — bemærk: frontend/dist/ COMMITTES bevidst
 node_modules/
 frontend/.vite/
+frontend/*.tsbuildinfo
