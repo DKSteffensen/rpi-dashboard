@@ -1,0 +1,19 @@
+# p53/dashboard (CT 194): staging backend in mock mode, reachable on the LAN for Caddy on the Pi.
+[Unit]
+Description=Dashboard staging (mock mode)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dashboard
+WorkingDirectory=/opt/dashboard/staging/backend
+Environment=DASHBOARD_ENV=dev
+Environment=DASHBOARD_HOST=0.0.0.0
+Environment=DASHBOARD_PORT=5000
+ExecStart=/opt/dashboard/staging/backend/.venv/bin/python app.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
