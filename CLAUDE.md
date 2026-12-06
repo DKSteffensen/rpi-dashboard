@@ -4,7 +4,7 @@ Homelab control dashboard: shows whether P53 and Battlestation are online, and c
 
 ## Current status
 
-Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committed `frontend/dist/`. Mock mode (`DASHBOARD_ENV=dev`), `GET /api/health` and the background poller (`backend/poller.py`: in-memory cache, flap protection, burst mode after wake/shutdown) exist; `/api/status` only reads the cache and carries everything the UI needs (`name`, `ip`, `online`, `checked_at`), so the frontend renders its machine list from it, in the backend's order; `commands.MACHINES` is the only place machines are defined. The frontend polls every 5 s, every 2 s for 90 s after a successful wake/shutdown, with a single timer (`frontend/src/usePolling.ts`), and pauses while the tab is hidden. The footer shows the age of the newest `checked_at` (measured against the server's `Date` header, counting up locally) and a stale warning when that age is over 60 s. SQLite gets one row per machine at startup and then only on state transitions, written from the poller thread. Bottle binds to `127.0.0.1` and, outside dev, doesn't log requests (poller lines and errors still reach journald). POSTs without `Content-Type: application/json` get 415 (one `before_request` hook in `app.py`). `deploy.sh` builds the frontend, verifies `dist/` is committed, pushes, restarts the Pi and smoke-tests `/api/health`; it has been dry-run tested but not yet run for real. Update this section when things change.
+Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committed `frontend/dist/`. Mock mode (`DASHBOARD_ENV=dev`), `GET /api/health` and the background poller (`backend/poller.py`: in-memory cache, flap protection, burst mode after wake/shutdown) exist; `/api/status` only reads the cache and carries everything the UI needs (`name`, `ip`, `online`, `checked_at`), so the frontend renders its machine list from it, in the backend's order; `commands.MACHINES` is the only place machines are defined. The frontend polls every 5 s, every 2 s for 90 s after a successful wake/shutdown, with a single timer (`frontend/src/usePolling.ts`), and pauses while the tab is hidden. The footer shows the age of the newest `checked_at` (measured against the server's `Date` header, counting up locally) and a stale warning when that age is over 60 s. SQLite gets one row per machine at startup and then only on state transitions, written from the poller thread. Bottle binds to `127.0.0.1` and, outside dev, doesn't log requests (poller lines and errors still reach journald). POSTs without `Content-Type: application/json` get 415 (one `before_request` hook in `app.py`). Deploys are pull-based (`deploy/pull-deploy.sh` from systemd timers): the `staging` branch runs in mock mode on `p53/dashboard` (CT 194) and `main` runs in production on the Pi. `deploy.sh` is kept as a manual fallback. Update this section when things change.
 
 ## Roles
 
@@ -12,14 +12,15 @@ Daniel owns the project and makes the decisions. You write the code. Explain cho
 
 ## Environments
 
-| | Development | Production |
-|---|---|---|
-| Machine | Battlestation (CachyOS, x86_64) | Raspberry Pi 1 Model B (ARMv6, 512 MB RAM, 8 GB microSD) |
-| Path | `/mnt/Development/Projects/Web/rpi-dashboard` | `/home/dakrist/dashboard` |
-| Python | 3.13 in a `uv` venv (system Python is 3.14, don't use it) | 3.13.5, system `/usr/bin/python3` |
-| Node | 24 LTS | none (ARMv6 unsupported) |
-| Machine commands | mocked (`DASHBOARD_ENV=dev`) | real |
-| URL | `http://localhost:5173` (Vite) | `https://dashboard.dakrist.dev` (Tailscale only) |
+| | Development | Staging | Production |
+|---|---|---|---|
+| Machine | Battlestation (CachyOS, x86_64) or a cloud Claude session | `p53/dashboard`, CT 194, `192.168.0.194` (Ubuntu 24.04 LXC) | Raspberry Pi 1 Model B (ARMv6, 512 MB RAM, 8 GB microSD) |
+| Branch | any | `staging` | `main` |
+| Path | `/mnt/Development/Projects/Web/rpi-dashboard` | `/opt/dashboard/staging` (user `dashboard`) | `/home/dakrist/dashboard` |
+| Python | 3.13 in a `uv` venv (system Python is 3.14, don't use it) | 3.13 in `backend/.venv` (uv) | 3.13.5, system `/usr/bin/python3` |
+| Node | 24 LTS | none (dist is committed) | none (ARMv6 unsupported) |
+| Machine commands | mocked (`DASHBOARD_ENV=dev`) | mocked (`DASHBOARD_ENV=dev`) | real |
+| URL | `http://localhost:5173` (Vite) | `https://test.dashboard.dakrist.dev` (Tailscale only, via Caddy on the Pi) | `https://dashboard.dakrist.dev` (Tailscale only) |
 
 Production: Caddy terminates HTTPS and proxies to Bottle on port 5000. systemd service `dashboard` runs `backend/app.py` as user `dakrist`. Single user, no auth: Tailscale is the access control.
 
@@ -76,15 +77,22 @@ npm run dev   # Vite proxies /api -> http://127.0.0.1:5000
 - In dev mode, `commands.py` swaps in `mock.py`: wake sets a machine online and shutdown sets it offline after a ~6 s simulated delay, nothing leaves the process.
 - The poller assumes a single-process server (Bottle's default wsgiref). Under a multi-process server every worker would run its own poller and cache (duplicate pings and DB rows). Don't change the server without redesigning this.
 - Minimize SD-card writes on the Pi. Never write to SQLite per request. One background thread polls status and only state *changes* are logged.
-- Bottle binds to `127.0.0.1` and, outside dev, doesn't log requests (poller lines and errors still reach journald). Caddy is the only entry point.
+- Bottle binds to `127.0.0.1` by default (`DASHBOARD_HOST`/`DASHBOARD_PORT` override it; only staging uses `0.0.0.0` so Caddy on the Pi can reach it) and, outside dev, doesn't log requests (poller lines and errors still reach journald). Caddy is the only entry point.
 - POST endpoints reject requests without `Content-Type: application/json` (CSRF guard).
 - Never edit `frontend/dist/` by hand. Rebuild it and commit it together with the source change that caused it.
-- Changes to `dashboard.service` don't reach the Pi via `git pull`. Tell Daniel it needs a manual install.
-- Never deploy on your own. Deploy only via `./deploy.sh`, and only when Daniel asks.
+- Changes to systemd units (`backend/dashboard.service`, `deploy/systemd/*`) and to `backend/requirements.txt` don't take effect via a pull. Tell Daniel they need a manual install.
+- Push only to `staging`, never to `main`. Then open a pull request `staging` -> `main`. Daniel tests on the staging URL and merges; the merge is the production deploy.
+- Every push to `staging` must pass the Definition of done first: it goes live on the staging URL within about a minute.
 
 ## Deploying
 
-`./deploy.sh` takes committed work on `main` to the Pi. It never commits anything itself. Steps:
+Normal path: pull-based.
+
+- `deploy/pull-deploy.sh REPO_DIR BRANCH SERVICE HEALTH_URL EXPECTED_ENV` runs every minute from a systemd timer on the target. It checks the branch tip with `git ls-remote` (no disk writes when nothing changed), hard-resets to a new commit, restarts `SERVICE` (`sudo -n systemctl restart SERVICE`, needs a sudoers rule for exactly that), and smoke-tests `HEALTH_URL` for `ok: true` and the expected `env`. On failure it resets to the previous commit, restarts again and records the bad commit in `.git/pull-deploy-bad` so it isn't retried until a newer commit arrives. Logs: `journalctl -u <timer's service>`.
+- Units in `deploy/systemd/`: `dashboard-staging.service` + `dashboard-staging-pull.{service,timer}` on `p53/dashboard`, `dashboard-pull.{service,timer}` on the Pi.
+- The working tree on a target belongs to the script: local edits there are discarded.
+
+Manual fallback: `./deploy.sh` takes committed work on `main` to the Pi. It never commits anything itself. Steps:
 
 1. Preflight: repo root, branch `main`, clean working tree (untracked files count), `npm`/`curl`/`jq`/`ssh` present.
 2. `npm ci && npm run build` in `frontend/`. If `frontend/dist/` then differs from what is committed, it aborts: dist must be rebuilt and committed together with the source change.

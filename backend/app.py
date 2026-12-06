@@ -117,9 +117,12 @@ if __name__ == "__main__":
         poller.start()
     # quiet only silences the per-request access log (about 12k journald lines a day);
     # tracebacks and our own logging lines are unaffected.
+    # Default: loopback only, Caddy on the same machine is the entry point.
+    # Staging on p53/dashboard sets DASHBOARD_HOST=0.0.0.0 so Caddy on the Pi
+    # can reach it over the LAN.
     app.run(
-        host="127.0.0.1",
-        port=5000,
+        host=os.environ.get("DASHBOARD_HOST", "127.0.0.1"),
+        port=int(os.environ.get("DASHBOARD_PORT", "5000")),
         debug=False,
         reloader=reloader,
         quiet=commands.ENV != "dev",

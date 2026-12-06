@@ -1,0 +1,10 @@
+# Pi: deploys the main branch to production.
+[Unit]
+Description=Pull-deploy dashboard production
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=dakrist
+ExecStart=/home/dakrist/dashboard/deploy/pull-deploy.sh /home/dakrist/dashboard main dashboard http://127.0.0.1:5000/api/health prod
