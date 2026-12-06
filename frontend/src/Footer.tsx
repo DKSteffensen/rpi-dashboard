@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { fetchCommit } from "./api";
 
 /** Age of the newest checked_at, measured on the server's clock when it was fetched. */
 export type Freshness = { ageAtFetch: number; stamp: number } | null;
@@ -20,7 +21,20 @@ export default function Footer({ freshness }: { freshness: Freshness }) {
     return () => clearInterval(id);
   }, []);
 
-  if (freshness === null) return <footer>Tailscale only</footer>;
+  const [commit, setCommit] = useState<string | null>(null);
+  useEffect(() => {
+    fetchCommit().then(setCommit);
+  }, []);
+  const commitTag = commit && (
+    <>
+      {" · "}
+      <span className="commit" title={commit}>
+        {commit.slice(0, 7)}
+      </span>
+    </>
+  );
+
+  if (freshness === null) return <footer>Tailscale only{commitTag}</footer>;
 
   const age = Math.max(0, Math.floor(freshness.ageAtFetch + (performance.now() - freshness.stamp) / 1000));
   // Stale is decided on the server-side age only, so a backgrounded tab doesn't flash
@@ -29,7 +43,7 @@ export default function Footer({ freshness }: { freshness: Freshness }) {
 
   return (
     <footer>
-      Tailscale only · Sidst tjekket for {formatAge(age)} siden
+      Tailscale only · Sidst tjekket for {formatAge(age)} siden{commitTag}
       {stale && (
         <div className="stale">⚠ Status er ikke opdateret i over 1 min, poller kører måske ikke</div>
       )}

@@ -14,6 +14,17 @@ export async function fetchStatus(): Promise<StatusResponse> {
   return { status: await res.json(), serverTime: Number.isNaN(parsed) ? null : parsed / 1000 };
 }
 
+/** The running commit from /api/health, or null if unknown or unreachable. */
+export async function fetchCommit(): Promise<string | null> {
+  try {
+    const res = await fetch("/api/health");
+    const { commit } = await res.json();
+    return typeof commit === "string" && commit !== "" && commit !== "unknown" ? commit : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function postAction(type: ActionType, key: string): Promise<ActionResult> {
   const res = await fetch(`/api/${type}/${key}`, {
     method: "POST",

@@ -101,6 +101,7 @@ footer {
   font-size: 0.75rem;
   text-align: center;
 }
+footer .commit { font-family: ui-monospace, monospace; }
 footer .stale { color: var(--red); margin-top: 0.35rem; }
 
 .placeholder { color: var(--muted); font-size: 0.85rem; }

@@ -7,9 +7,12 @@
 #   1. Asks GitHub for the tip of BRANCH (git ls-remote: no disk writes when
 #      nothing changed, which matters on the Pi's SD card).
 #   2. If it differs from HEAD: fetch, hard-reset to it, restart SERVICE.
-#   3. Smoke test: HEALTH_URL must return ok=true and env=EXPECTED_ENV.
-#   4. On failure: reset back to the previous commit, restart again, and
-#      remember the bad commit so it is not retried every minute.
+#   3. Smoke test: HEALTH_URL must return ok=true, env=EXPECTED_ENV and
+#      commit=<the commit just deployed>, so a restart that silently left the
+#      old process serving counts as a failure.
+#   4. On failure: reset back to the previous commit, restart again (the smoke
+#      test then expects the previous commit) and remember the bad commit so
+#      it is not retried every minute.
 #
 # The working tree is owned by this script: local edits are discarded.
 # Restarting SERVICE needs a sudoers rule for exactly
@@ -25,16 +28,17 @@ SMOKE_DELAY=3
 
 log() { echo "pull-deploy[$SERVICE]: $*"; }
 
+# smoke_test EXPECTED_COMMIT
 smoke_test() {
-  local i body
+  local expected_commit="$1" i body
   for ((i = 1; i <= SMOKE_TRIES; i++)); do
     sleep "$SMOKE_DELAY"
     body="$(curl -fsS --max-time 5 "$HEALTH_URL" 2>/dev/null || true)"
     if [ -n "$body" ] && printf '%s' "$body" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
-sys.exit(0 if d.get("ok") is True and d.get("env") == sys.argv[1] else 1)
-' "$EXPECTED_ENV" 2>/dev/null; then
+sys.exit(0 if d.get("ok") is True and d.get("env") == sys.argv[1] and d.get("commit") == sys.argv[2] else 1)
+' "$EXPECTED_ENV" "$expected_commit" 2>/dev/null; then
       return 0
     fi
   done
@@ -68,7 +72,7 @@ main() {
   git reset --quiet --hard "$new"
   restart
 
-  if smoke_test; then
+  if smoke_test "$new"; then
     rm -f "$bad_file"
     log "ok, live at ${new:0:7}"
     exit 0
@@ -78,7 +82,7 @@ main() {
   printf '%s\n' "$new" > "$bad_file"
   git reset --quiet --hard "$old"
   restart
-  if smoke_test; then
+  if smoke_test "$old"; then
     log "rolled back, live at ${old:0:7}"
   else
     log "ROLLBACK ALSO FAILED: service is down, check journalctl -u $SERVICE"
