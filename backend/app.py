@@ -1,5 +1,6 @@
 import logging
 import os
+import subprocess
 
 import json
 
@@ -16,6 +17,25 @@ logging.basicConfig(
 app = Bottle()
 DIST = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
 poller = Poller(commands.probe, commands.MACHINES)
+
+
+def read_commit() -> str:
+    """Full hash of the checked-out commit, read once at startup ("unknown" on any failure)."""
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=os.path.dirname(os.path.abspath(__file__)),
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    return out if len(out) == 40 else "unknown"
+
+
+COMMIT = read_commit()
 
 
 # ---- CSRF guard ---------------------------------------------------------
@@ -42,7 +62,7 @@ def require_json_content_type():
 
 @app.route("/api/health")
 def health():
-    return {"ok": True, "env": commands.ENV}
+    return {"ok": True, "env": commands.ENV, "commit": COMMIT}
 
 
 @app.route("/api/status")
