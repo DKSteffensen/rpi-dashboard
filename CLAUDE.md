@@ -8,16 +8,18 @@ Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committe
 
 ## Next: backend on CT 194 (decided 2026-12-16, not built yet)
 
-Scope, milestones (v0.2 AI panel basis → v0.3 AI rules and "Frigør GPU" → v0.4 headless boot → v0.5 laptop and P53 containers → v0.6 Beszel) and the reasons behind these decisions live in the plan doc "Dashboard – samlet overblik og brainstorm" (https://claude.ai/artifact/PJkBwGSEq2TTvGLDPoiicw). Don't build a milestone until its design is locked there.
+Scope, milestones (v0.2 AI panel basis → v0.3 AI rules and "Free GPU" → v0.4 headless boot → v0.5 laptop and P53 containers → v0.6 Beszel) and the reasons behind these decisions live in the plan doc "Dashboard – samlet overblik og brainstorm" (https://claude.ai/artifact/PJkBwGSEq2TTvGLDPoiicw). Don't build a milestone until its design is locked there.
+
+v0.2 is locked (2026-12-16): build it against `docs/v0.2-design.md` (data model, modules and API, core logic, conventions). That file wins over this section where they differ, and it is frozen: if a task can't be done against it, stop and report.
 
 - The Pi keeps status, WoL, shutdown and serving the frontend. Everything new is a second Bottle app in this repo that runs on CT 194 (`192.168.0.194`, 512 MB RAM, LAN only, no Tailscale).
 - Caddy on the Pi sends `/api/lab/*` to CT 194. Modules live under it (`/api/lab/ai`, later `/api/lab/proxmox`). One Caddy rule, whatever the number of modules.
 - Battlestation (`192.168.0.168`) is reached two ways: HTTP straight to the llama router on 8001, and SSH with a forced-command wrapper for everything else (`status`, `start <unit>`, `stop <unit>`, `logs <unit>`, `config`, `free <unit>`). Unit whitelist: `llama`, `comfyui@5070`, `comfyui@2070`, `chatterbox`. ComfyUI and Chatterbox only listen on localhost/Tailscale, so the wrapper calls them locally. No agent runs on battlestation.
 - Talk to the router through one thin module, so llama.cpp API changes touch one place. A model's GPU is the `--device` value in `status.args` from `GET /models`. Map GPUs by UUID, not index.
 - Staging and prod share CT 194 as two Unix users. Only the prod user can read the SSH key; staging has no key and always runs a mock module (same pattern as `mock.py`).
-- The Pi's poller decides whether battlestation is on; CT 194 decides whether its services run. Machine on but CT 194 can't reach it → the AI panel shows "Ikke klar".
+- The Pi's poller decides whether battlestation is on; CT 194 decides whether its services run. Machine on but CT 194 can't reach it → the AI panel shows "NOT READY".
 - Prod on CT 194 gets its own `pull-deploy.sh` timer from `main`. Files that live on battlestation (wrapper, `authorized_keys` line, UFW rules) go in `deploy/battlestation/` and are installed by hand.
-- UI: a plain base design grows with the features (no hexagon redesign planned). Phone first: 360×640, tap only. Green = online, red = destructive action with two taps, off = grey.
+- UI: a base design grows with the features (no hexagon redesign planned); from v0.2 it has a sci-fi/HUD look (mockup: https://claude.ai/artifact/3waCKoqeSja5FCQ8JWVR2m). Phone first: 360×640, tap only. Green = online, red = destructive action with two taps, off = grey, amber = in progress, cyan = action.
 
 ## Roles
 
@@ -41,7 +43,7 @@ Production: Caddy terminates HTTPS and proxies to Bottle on port 5000. systemd s
 
 - Backend: Python 3.13, Bottle 0.13.4 (pinned), `sqlite3` from stdlib. No other runtime dependencies without Daniel's approval; the Pi can't build native extensions.
 - Frontend: React + Vite + TypeScript. Built on Battlestation; `frontend/dist/` is committed because the Pi can't build.
-- UI text in Danish. Code, comments and commit messages in English.
+- UI text, code, comments and commit messages in English (UI switched from Danish with v0.2).
 - Dark theme (`#0f1117` background), minimal and clean. No UI libraries unless approved.
 
 ## Layout
@@ -90,7 +92,7 @@ npm run dev   # Vite proxies /api -> http://127.0.0.1:5000
 - In dev mode, `commands.py` swaps in `mock.py`: wake sets a machine online and shutdown sets it offline after a ~6 s simulated delay, nothing leaves the process.
 - The poller assumes a single-process server (Bottle's default wsgiref). Under a multi-process server every worker would run its own poller and cache (duplicate pings and DB rows). Don't change the server without redesigning this.
 - Minimize SD-card writes on the Pi. Never write to SQLite per request. One background thread polls status and only state *changes* are logged.
-- Bottle binds to `127.0.0.1` by default (`DASHBOARD_HOST`/`DASHBOARD_PORT` override it; only staging uses `0.0.0.0` so Caddy on the Pi can reach it) and, outside dev, doesn't log requests (poller lines and errors still reach journald). Caddy is the only entry point.
+- Bottle binds to `127.0.0.1` by default (`DASHBOARD_HOST`/`DASHBOARD_PORT` override it). Apps on CT 194 (the staging Pi app, and lab from v0.2) bind `0.0.0.0` so Caddy on the Pi can reach them; the Proxmox firewall on CT 194 lets only the Pi's LAN IP in. Outside dev no app logs requests (poller lines and errors still reach journald). Caddy is the only entry point.
 - POST endpoints reject requests without `Content-Type: application/json` (CSRF guard).
 - Never edit `frontend/dist/` by hand. Rebuild it and commit it together with the source change that caused it.
 - Changes to systemd units (`backend/dashboard.service`, `deploy/systemd/*`) and to `backend/requirements.txt` don't take effect via a pull. Tell Daniel they need a manual install.
