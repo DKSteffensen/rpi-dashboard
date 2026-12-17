@@ -8,10 +8,20 @@ export type ActionResult = { ok: boolean; error?: string };
 // checked_at is stamped by the backend, so ages must be measured against the same clock.
 export type StatusResponse = { status: Status; serverTime: number | null };
 
-export async function fetchStatus(): Promise<StatusResponse> {
-  const res = await fetch("/api/status");
-  const parsed = Date.parse(res.headers.get("Date") ?? "");
-  return { status: await res.json(), serverTime: Number.isNaN(parsed) ? null : parsed / 1000 };
+export const PI_TIMEOUT_MS = 8000;
+
+/** GET /api/status with a timeout. Rejects on any failure (the caller marks the Pi as failed). */
+export async function fetchStatus(timeoutMs = PI_TIMEOUT_MS): Promise<StatusResponse> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch("/api/status", { signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const parsed = Date.parse(res.headers.get("Date") ?? "");
+    return { status: await res.json(), serverTime: Number.isNaN(parsed) ? null : parsed / 1000 };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The running commit from /api/health, or null if unknown or unreachable. */
@@ -25,11 +35,22 @@ export async function fetchCommit(): Promise<string | null> {
   }
 }
 
+/** POST a wake/shutdown. Never rejects: a failure comes back as {ok: false, error}. */
 export async function postAction(type: ActionType, key: string): Promise<ActionResult> {
-  const res = await fetch(`/api/${type}/${key}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: "{}",
-  });
-  return res.json();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30_000);
+  try {
+    const res = await fetch(`/api/${type}/${key}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+      signal: ctrl.signal,
+    });
+    const data = await res.json();
+    return typeof data?.ok === "boolean" ? data : { ok: false, error: `HTTP ${res.status}` };
+  } catch {
+    return { ok: false, error: "couldn't reach backend" };
+  } finally {
+    clearTimeout(timer);
+  }
 }

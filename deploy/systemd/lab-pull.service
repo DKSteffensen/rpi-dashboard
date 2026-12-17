@@ -1,0 +1,10 @@
+# p53/dashboard (CT 194): deploys the main branch to the lab production service.
+[Unit]
+Description=Pull-deploy dashboard lab production
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=lab
+ExecStart=/opt/lab/prod/deploy/pull-deploy.sh /opt/lab/prod main lab http://127.0.0.1:5100/api/lab/health prod

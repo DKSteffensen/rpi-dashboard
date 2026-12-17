@@ -1,0 +1,19 @@
+# p53/dashboard (CT 194): lab backend, staging, always in mock mode (no SSH key, no router).
+[Unit]
+Description=Dashboard lab staging (mock mode)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lab-staging
+WorkingDirectory=/opt/lab/staging/lab
+Environment=DASHBOARD_ENV=dev
+Environment=LAB_HOST=0.0.0.0
+Environment=LAB_PORT=5101
+ExecStart=/opt/lab/staging/lab/.venv/bin/python app.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

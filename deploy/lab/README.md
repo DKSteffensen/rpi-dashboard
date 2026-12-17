@@ -1,0 +1,125 @@
+# Lab on CT 194: manual setup
+
+The lab backend (`lab/`) runs on CT 194 (`p53/dashboard`, `192.168.0.194`, Ubuntu 24.04) next to the existing staging Pi app. Two users, two clones, two services:
+
+| | Staging | Production |
+|---|---|---|
+| User | `lab-staging` | `lab` |
+| Clone | `/opt/lab/staging` (branch `staging`) | `/opt/lab/prod` (branch `main`) |
+| Service / port | `lab-staging` on 5101, mock mode | `lab` on 5100, real battlestation |
+| Pull timer | `lab-staging-pull.timer` | `lab-pull.timer` |
+| SSH key | none | `/home/lab/.ssh/id_ed25519` |
+
+Units, sudoers rules and `requirements.txt` changes never arrive via a pull (CLAUDE.md rule): when one changes, repeat the matching step here.
+
+Steps 1-2 and 4 run as root on CT 194 (`pct enter 194` on the Proxmox host, or ssh as root). Do production (step 3) after `lab/` has been merged to `main`; until then `/opt/lab/prod/lab` doesn't exist.
+
+## 1. Staging lab on CT 194 (sudo)
+
+```bash
+set -e
+REPO=https://github.com/DKSteffensen/rpi-dashboard.git
+# uv once for everyone (skip if `command -v uv` already prints a path)
+command -v uv || curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
+useradd -m -s /usr/sbin/nologin lab-staging
+install -d -o lab-staging -g lab-staging /opt/lab /opt/lab/staging
+chown root:root /opt/lab && chmod 755 /opt/lab
+sudo -u lab-staging git clone -b staging "$REPO" /opt/lab/staging
+cd /opt/lab/staging/lab
+sudo -u lab-staging -H uv venv --python 3.13 .venv
+sudo -u lab-staging -H uv pip install --python .venv/bin/python -r requirements.txt
+cp /opt/lab/staging/deploy/systemd/lab-staging.service /opt/lab/staging/deploy/systemd/lab-staging-pull.{service,timer} /etc/systemd/system/
+echo 'lab-staging ALL=(root) NOPASSWD: /usr/bin/systemctl restart lab-staging' > /etc/sudoers.d/lab-staging
+chmod 440 /etc/sudoers.d/lab-staging && visudo -cf /etc/sudoers.d/lab-staging
+systemctl daemon-reload
+systemctl enable --now lab-staging.service lab-staging-pull.timer
+sleep 3; curl -s http://127.0.0.1:5101/api/lab/health; echo
+```
+
+The repo is public, so the clones need no Git credentials (the same as the existing user `dashboard`).
+
+## 2. Proxmox firewall on the Proxmox host (sudo)
+
+CT 194's firewall must let only the Pi's LAN IP reach 5100 and 5101. Find the Pi's LAN IP on the Pi with `hostname -I` (the first address). Look at the current rules with `cat /etc/pve/firewall/194.fw`: if the rule that lets the Pi reach 5000 already covers every port, nothing to do. Otherwise add one line under `[RULES]` (or in the GUI: CT 194 → Firewall → Add, direction in, action ACCEPT, source the Pi's IP, protocol tcp, dest. port `5100:5101`):
+
+```
+IN ACCEPT -source <PI_LAN_IP> -p tcp -dport 5100:5101 -log nolog
+```
+
+The change applies within a few seconds (`pve-firewall status` shows it is running).
+
+## 3. Production lab on CT 194, after the merge to main (sudo)
+
+```bash
+set -e
+REPO=https://github.com/DKSteffensen/rpi-dashboard.git
+useradd -m -s /usr/sbin/nologin lab
+install -d -o lab -g lab /opt/lab/prod
+sudo -u lab git clone -b main "$REPO" /opt/lab/prod
+cd /opt/lab/prod/lab
+sudo -u lab -H uv venv --python 3.13 .venv
+sudo -u lab -H uv pip install --python .venv/bin/python -r requirements.txt
+cp /opt/lab/prod/deploy/systemd/lab.service /opt/lab/prod/deploy/systemd/lab-pull.{service,timer} /etc/systemd/system/
+echo 'lab ALL=(root) NOPASSWD: /usr/bin/systemctl restart lab' > /etc/sudoers.d/lab
+chmod 440 /etc/sudoers.d/lab && visudo -cf /etc/sudoers.d/lab
+```
+
+Then step 4, then:
+
+```bash
+systemctl daemon-reload
+systemctl enable --now lab.service lab-pull.timer
+sleep 3; curl -s http://127.0.0.1:5100/api/lab/health; echo
+```
+
+## 4. SSH key for user lab only (sudo)
+
+`lab-staging` gets no key, so staging can never reach battlestation.
+
+```bash
+sudo -u lab -H bash -c 'install -d -m 700 ~/.ssh && ssh-keygen -t ed25519 -N "" -C lab@dashboard -f ~/.ssh/id_ed25519 && ssh-keyscan -t ed25519 192.168.0.168 > ~/.ssh/known_hosts_battlestation'
+sudo -u lab -H ssh-keygen -lf /home/lab/.ssh/known_hosts_battlestation   # compare with the fingerprint below
+cat /home/lab/.ssh/id_ed25519.pub   # this goes into battlestation's authorized_keys
+```
+
+The fingerprint must equal battlestation's own (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on battlestation). If it differs, delete the file and stop: something else answered on 192.168.0.168.
+
+## 5. Battlestation (no sudo) and (sudo)
+
+See `deploy/battlestation/README.md` (wrapper, authorized_keys line with the key from step 4, `--no-models-autoload`, linger, UFW).
+
+## 6. Pi: Caddy (sudo)
+
+In the Pi's Caddyfile (usually `/etc/caddy/Caddyfile`), add a `handle` block at the top of each site, before the existing `/api` handling:
+
+```
+dashboard.dakrist.dev {
+	handle /api/lab/* {
+		reverse_proxy 192.168.0.194:5100
+	}
+	# ... existing lines unchanged
+}
+
+test.dashboard.dakrist.dev {
+	handle /api/lab/* {
+		reverse_proxy 192.168.0.194:5101
+	}
+	# ... existing lines unchanged
+}
+```
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy
+```
+
+## 7. Checks (no sudo)
+
+From the Pi:
+
+```bash
+curl -s http://192.168.0.194:5101/api/lab/health; echo   # staging: env "dev"
+curl -s http://192.168.0.194:5100/api/lab/health; echo   # prod, after step 3: env "prod"
+curl -s https://test.dashboard.dakrist.dev/api/lab/ai/status | head -c 300; echo
+```
+
+Then open https://test.dashboard.dakrist.dev on the phone: the AI CORE section shows the mock panel. Logs: `journalctl -u lab-staging -u lab-staging-pull` on CT 194.

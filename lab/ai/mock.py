@@ -16,7 +16,7 @@ ERRORS = ("not_ready", "unknown_unit", "unknown_model", "llama_not_running", "al
 
 # Model id -> VRAM in MiB per GPU key. Ids look like the router's presets.
 MODELS = {
-    "qwen3-14b-q4": {"5070": 9400},
+    "qwen3-14b-q4": {"5070": 7800},
     "gemma3-4b-q8": {"2070": 4200},
     "qwen3-30b-a3b-q4": {"5070": 7000, "2070": 3600},
 }

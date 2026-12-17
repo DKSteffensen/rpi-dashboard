@@ -4,7 +4,9 @@ Homelab control dashboard: shows whether P53 and Battlestation are online, and c
 
 ## Current status
 
-Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committed `frontend/dist/`. Mock mode (`DASHBOARD_ENV=dev`), `GET /api/health` (returns `ok`, `env` and `commit`: the full hash from `git rev-parse HEAD`, read once at startup, `"unknown"` if that fails) and the background poller (`backend/poller.py`: in-memory cache, flap protection, burst mode after wake/shutdown) exist; `/api/status` only reads the cache and carries everything the UI needs (`name`, `ip`, `online`, `checked_at`), so the frontend renders its machine list from it, in the backend's order; `commands.MACHINES` is the only place machines are defined. The frontend polls every 5 s, every 2 s for 90 s after a successful wake/shutdown, with a single timer (`frontend/src/usePolling.ts`), and pauses while the tab is hidden. The footer shows the age of the newest `checked_at` (measured against the server's `Date` header, counting up locally) and a stale warning when that age is over 60 s; next to it, small and muted, the first 7 characters of the running commit (fetched once from `/api/health`, hidden when `unknown`). SQLite gets one row per machine at startup and then only on state transitions, written from the poller thread. Bottle binds to `127.0.0.1` and, outside dev, doesn't log requests (poller lines and errors still reach journald). POSTs without `Content-Type: application/json` get 415 (one `before_request` hook in `app.py`). Deploys are pull-based (`deploy/pull-deploy.sh` from systemd timers): the `staging` branch runs in mock mode on `p53/dashboard` (CT 194) and `main` runs in production on the Pi. `deploy.sh` is kept as a manual fallback. Update this section when things change.
+Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committed `frontend/dist/`. Mock mode (`DASHBOARD_ENV=dev`), `GET /api/health` (returns `ok`, `env` and `commit`: the full hash from `git rev-parse HEAD`, read once at startup, `"unknown"` if that fails) and the background poller (`backend/poller.py`: in-memory cache, flap protection, burst mode after wake/shutdown) exist; `/api/status` only reads the cache and carries everything the UI needs (`name`, `ip`, `online`, `checked_at`), so the frontend renders its machine list from it, in the backend's order; `commands.MACHINES` is the only place machines are defined. The frontend polls every 5 s, every 2 s for 90 s after a successful wake/shutdown, with a single timer (`frontend/src/usePolling.ts`), and pauses while the tab is hidden. The header shows the age of the newest `checked_at` (measured against the server's `Date` header, counting up locally); the footer shows a stale warning when that age is over 60 s and the first 7 characters of the running commit (fetched once from `/api/health`, hidden when `unknown`). SQLite gets one row per machine at startup and then only on state transitions, written from the poller thread. Bottle binds to `127.0.0.1` and, outside dev, doesn't log requests (poller lines and errors still reach journald). POSTs without `Content-Type: application/json` get 415 (one `before_request` hook in `app.py`). Deploys are pull-based (`deploy/pull-deploy.sh` from systemd timers): the `staging` branch runs in mock mode on `p53/dashboard` (CT 194) and `main` runs in production on the Pi. `deploy.sh` is kept as a manual fallback.
+
+v0.2 (AI panel) is built: `lab/` is a second Bottle app for CT 194 (`/api/lab/*`, mock unless `DASHBOARD_ENV=prod`), `deploy/battlestation/ai-wrapper` is the forced-command wrapper, and the frontend's single timer polls both the Pi and the lab; the UI is English with the HUD look. Lab units: `deploy/systemd/lab*.{service,timer}`; manual setup in `deploy/lab/README.md` and `deploy/battlestation/README.md`. Update this section when things change.
 
 ## Next: backend on CT 194 (decided 2026-12-16, not built yet)
 
@@ -60,6 +62,15 @@ backend/
 frontend/
   src/               # React + TS source
   dist/              # build output: committed, never edited by hand
+lab/                 # CT 194 app (v0.2): /api/lab, see docs/v0.2-design.md
+  app.py             # routes, JSON guard, status cache
+  ai/                # config, status, wrapper_client, router_client, mock
+  tests/
+deploy/
+  pull-deploy.sh
+  systemd/           # dashboard-* (Pi + staging Pi app), lab-* (CT 194)
+  lab/README.md      # manual setup on CT 194, Proxmox, Caddy
+  battlestation/     # ai-wrapper, authorized_keys line, README (manual install)
 deploy.sh
 ```
 
