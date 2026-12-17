@@ -39,11 +39,41 @@ SETUP
 
 The repo is public, so the clones need no Git credentials (the same as the existing user `dashboard`).
 
-## 2. Proxmox firewall (not active today; no step for staging)
+## 2. Lock 5100-5101 to the Pi, inside CT 194 (sudo)
 
-Checked 2026-12-17: `/etc/pve/firewall/194.fw` doesn't exist on p53, so CT 194 has no Proxmox firewall and every LAN device can reach 5000, 5100 and 5101. Don't create that file as a quick fix: a `.fw` file with `enable: 1` switches the CT firewall on with an input policy of DROP, which also blocks SSH and the existing staging app on 5000 unless they get rules too, and CT rules only take effect while the datacenter firewall is on.
+CT 194 has no Proxmox firewall (checked 2026-12-17: no `/etc/pve/firewall/194.fw`). Turning that on means `enable: 1` with an input policy of DROP for the whole CT, plus the datacenter firewall, which also governs the Proxmox host itself. So the lab ports are guarded inside the container instead, with one small nftables table that touches nothing but TCP 5100 and 5101: the Pi (`192.168.0.165`) and the container itself (pull-deploy's health check) get in, everyone else is dropped. SSH, 5000 and outbound traffic are unaffected, and the Proxmox host is not changed. `pct enter 194` on the host works whatever happens here.
 
-Staging (5101) is mock only, so nothing is needed for it. Before the prod lab (5100) runs, decide whether to turn the firewall on; if yes, the Pi's LAN IP is `192.168.0.165` and CT 194 needs rules for at least 5000 and 5100:5101 from the Pi and 22 from wherever you administer it. `pct enter 194` on the host keeps working whatever the CT firewall does.
+Run as root on CT 194, any time (before the prod lab runs at the latest):
+
+```bash
+bash -e <<'SETUP'
+command -v nft || (apt-get update && apt-get install -y nftables)
+cat > /etc/nftables-lab.nft <<'NFT'
+# Dashboard lab (deploy/lab/README.md step 2): only the Pi may reach the lab ports.
+table inet lab_guard
+delete table inet lab_guard
+table inet lab_guard {
+  chain input {
+    type filter hook input priority 0; policy accept;
+    iif "lo" accept
+    tcp dport { 5100, 5101 } ip saddr 192.168.0.165 accept
+    tcp dport { 5100, 5101 } drop
+  }
+}
+NFT
+nft -c -f /etc/nftables-lab.nft
+nft -f /etc/nftables-lab.nft
+# Load it at boot: nftables.service reads /etc/nftables.conf.
+grep -q nftables-lab.nft /etc/nftables.conf || echo 'include "/etc/nftables-lab.nft"' >> /etc/nftables.conf
+nft -c -f /etc/nftables.conf
+systemctl enable nftables
+nft list table inet lab_guard
+SETUP
+```
+
+If `nft` answers "Operation not supported" or similar, stop and report it (the container may not be allowed to load firewall rules); nothing has changed then.
+
+Checks: from the Pi, `curl -s -m3 http://192.168.0.194:5101/api/lab/health` answers; from your PC or phone on the LAN (not the Pi), `curl -m3 http://192.168.0.194:5101/api/lab/health` times out; `ssh` to CT 194 and the staging app on 5000 work as before. To undo: `nft delete table inet lab_guard`, then remove the `include` line from `/etc/nftables.conf`.
 
 ## 3. Production lab on CT 194, after the merge to main (sudo)
 
