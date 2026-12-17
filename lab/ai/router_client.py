@@ -40,9 +40,9 @@ def list_models():
                 continue
             st = e.get("status")
             if not isinstance(st, dict):
-                out.append({"id": e.get("id"), "gpus": list(keys), "state": "unknown"})
+                out.append({"id": e.get("id"), "gpus": list(keys), "state": "unknown", "ctx": None})
                 continue
-            out.append({"id": e.get("id"), "gpus": _gpus(st.get("args")), "state": _state(st)})
+            out.append({"id": e.get("id"), "gpus": _gpus(st.get("args")), "state": _state(st), "ctx": _ctx(st.get("args"))})
         return out
     except Exception as e:
         log.warning("router list: %s", e)
@@ -53,6 +53,38 @@ def _state(st):
     if st.get("failed") is True:
         return "failed"
     return _STATES.get(st.get("value"), "unknown")
+
+
+def _flag_int(args, names):
+    """Integer value of the first exact flag in names (`--flag value` or `--flag=value`); None if absent or not an int."""
+    if not isinstance(args, list):
+        return None
+    for i, a in enumerate(args):
+        if not isinstance(a, str):
+            continue
+        tok = a.strip()
+        low = tok.lower()
+        raw = None
+        if low in names:
+            raw = args[i + 1] if i + 1 < len(args) else None
+        elif "=" in low and low.split("=", 1)[0] in names:
+            raw = tok.split("=", 1)[1]
+        if raw is None:
+            continue
+        try:
+            return int(str(raw).strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _ctx(args):
+    """Context tokens one request can use: `--ctx-size` divided over `--parallel` slots. None if unknown or 0 (model default)."""
+    total = _flag_int(args, ("--ctx-size", "-c"))
+    if total is None or total <= 0:
+        return None
+    slots = _flag_int(args, ("--parallel", "-np"))
+    return total // slots if slots and slots > 1 else total
 
 
 def _gpus(args):

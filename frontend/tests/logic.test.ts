@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   ARM_MS,
+  ctxLabel,
   modelBoxMessage,
   modelLabel,
   needsTwoTaps,
@@ -73,6 +74,17 @@ test("model label", () => {
   assert.equal(modelLabel({ id: "a", gpus: ["5070"], state: "unloaded" }), "a · 5070");
   assert.equal(modelLabel({ id: "b", gpus: ["5070", "2070"], state: "unloaded" }), "b · both GPUs");
   assert.equal(modelLabel({ id: "c", gpus: [], state: "unloaded" }), "c · CPU");
+});
+
+test("model label shows context as 16k / 32k / 64k and leaves it out when unknown", () => {
+  const m = (ctx: number | null) => ({ id: "q", gpus: ["5070", "2070"], state: "unloaded", ctx }) as any;
+  assert.equal(modelLabel(m(65536)), "q · 64k · both GPUs");
+  assert.equal(modelLabel(m(16384)), "q · 16k · both GPUs");
+  assert.equal(modelLabel(m(49152)), "q · 48k · both GPUs");
+  assert.equal(modelLabel(m(262144)), "q · 256k · both GPUs");
+  assert.equal(modelLabel(m(null)), "q · both GPUs");
+  assert.equal(ctxLabel(0), "");
+  assert.equal(ctxLabel(300), "300");
 });
 
 test("two taps vs one tap (design test 13)", () => {

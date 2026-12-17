@@ -112,6 +112,23 @@ class ListModels(Base):
         self.assertEqual(got["eq-form"], ["2070"])
         self.assertEqual(got["no-args"], ["5070", "2070"])
 
+    def test_ctx(self):
+        # context per request = --ctx-size / --parallel (added 2026-12-17, see design changelog)
+        out = self.models(
+            entry("plain", args=["llama-server", "--ctx-size", "65536", "--parallel", "1"]),
+            entry("short", args=["llama-server", "-c", "16384"]),
+            entry("eq-form", args=["llama-server", "--ctx-size=49152"]),
+            entry("slots", args=["llama-server", "--ctx-size", "98304", "--parallel", "3"]),
+            entry("slots-short", args=["llama-server", "--ctx-size", "65536", "-np", "2"]),
+            entry("auto", args=["llama-server", "--ctx-size", "0"]),
+            entry("junk", args=["llama-server", "--ctx-size", "lots"]),
+            entry("none", args=["llama-server", "--port", "0"]),
+            entry("no-args", args=[]),
+        )
+        got = {m["id"]: m["ctx"] for m in out}
+        self.assertEqual(got, {"plain": 65536, "short": 16384, "eq-form": 49152, "slots": 32768,
+                               "slots-short": 32768, "auto": None, "junk": None, "none": None, "no-args": None})
+
     def test_states(self):
         # design test 5 and the state mapping table
         out = self.models(
@@ -129,7 +146,7 @@ class ListModels(Base):
         out = self.models(entry("keep", "loaded", ["llama-server", "--device", "CUDA0"]),
                           entry("default"), entry("cached", source="cache"),
                           entry("dir", source="models_dir"))
-        self.assertEqual(out, [{"id": "keep", "gpus": ["5070"], "state": "loaded"}])
+        self.assertEqual(out, [{"id": "keep", "gpus": ["5070"], "state": "loaded", "ctx": None}])
 
     def test_order_kept(self):
         out = self.models(entry("z"), entry("a"))
@@ -147,7 +164,7 @@ class ListModels(Base):
 
     def test_entries_without_status(self):
         out = self.models({"id": "bare", "source": "preset"}, entry("ok", "loaded"))
-        self.assertEqual(out[0], {"id": "bare", "gpus": ["5070", "2070"], "state": "unknown"})
+        self.assertEqual(out[0], {"id": "bare", "gpus": ["5070", "2070"], "state": "unknown", "ctx": None})
         self.assertEqual(out[1]["state"], "loaded")
 
     def test_bad_payload_returns_none(self):

@@ -108,6 +108,7 @@ npm run dev   # Vite proxies /api -> http://127.0.0.1:5000
 - Never edit `frontend/dist/` by hand. Rebuild it and commit it together with the source change that caused it.
 - Changes to systemd units (`backend/dashboard.service`, `deploy/systemd/*`) and to `backend/requirements.txt` don't take effect via a pull. Tell Daniel they need a manual install.
 - Push only to `staging`, never to `main`. Then open a pull request `staging` -> `main`. Daniel tests on the staging URL and merges; the merge is the production deploy.
+- After Daniel merges a PR, fast-forward staging to origin/main and push it before starting new work.
 - Every push to `staging` must pass the Definition of done first: it goes live on the staging URL within about a minute.
 
 ## Deploying

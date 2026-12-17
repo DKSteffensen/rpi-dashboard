@@ -20,6 +20,8 @@ MODELS = {
     "gemma3-4b-q8": {"2070": 4200},
     "qwen3-30b-a3b-q4": {"5070": 7000, "2070": 3600},
 }
+# Model id -> context tokens per request (what the router's --ctx-size gives).
+CTX = {"qwen3-14b-q4": 32768, "gemma3-4b-q8": 16384, "qwen3-30b-a3b-q4": 65536}
 # VRAM per unit while it runs (llama's comes from the loaded model).
 UNIT_MIB = {"comfyui@5070": 2300, "comfyui@2070": 2400, "chatterbox": 1500}
 DESKTOP_MIB = 310  # non-whitelisted: desktop compositor on the 5070
@@ -137,7 +139,8 @@ def list_models():
         _apply(time.monotonic())
         if _s["not_ready"] or _s["units"]["llama"][0] != "active":
             return None
-        return [{"id": mid, "gpus": [g["key"] for g in config.GPUS if g["key"] in MODELS[mid]], "state": st}
+        return [{"id": mid, "gpus": [g["key"] for g in config.GPUS if g["key"] in MODELS[mid]], "state": st,
+                 "ctx": CTX[mid]}
                 for mid, (st, _) in _s["models"].items()]
 
 
