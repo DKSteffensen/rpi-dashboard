@@ -31,6 +31,7 @@ export function usePolling(onLab: (lab: LabView) => void) {
   useEffect(() => {
     let timer: number | undefined;
     let inFlight = false;
+    let refreshAgain = false; // set by burst() while a tick is running
     let stopped = false; // set by cleanup (unmount or StrictMode's second mount)
     let burstUntil = 0; // performance.now() deadline of the fast interval
 
@@ -41,33 +42,47 @@ export function usePolling(onLab: (lab: LabView) => void) {
       timer = window.setTimeout(tick, performance.now() < burstUntil ? BURST_POLL_MS : POLL_MS);
     }
 
+    function applyPi(res: Awaited<ReturnType<typeof fetchStatus>>) {
+      if (stopped) return;
+      const { status: data, serverTime } = res;
+      setStatus(data);
+      setPiState("ok");
+      const checked = Object.values(data).map((m) => m.checked_at);
+      if (checked.length > 0) {
+        // Server clock vs server stamp; the browser clock is only a fallback.
+        const now = serverTime ?? Date.now() / 1000;
+        setFreshness({ ageAtFetch: Math.max(0, now - Math.max(...checked)), stamp: performance.now() });
+      }
+    }
+
     async function tick() {
       clearTimeout(timer);
       timer = undefined;
-      // A request already running will call schedule() when it finishes.
-      if (inFlight || stopped) return;
+      if (stopped) return;
+      if (inFlight) {
+        // An action wants fresh data: poll again as soon as the running tick ends,
+        // because its fetches may have started before the action.
+        refreshAgain = true;
+        return;
+      }
       inFlight = true;
       try {
-        const [pi, lab] = await Promise.allSettled([fetchStatus(), fetchLabStatus()]);
-        if (stopped) return;
-        if (pi.status === "fulfilled") {
-          const { status: data, serverTime } = pi.value;
-          setStatus(data);
-          setPiState("ok");
-          const checked = Object.values(data).map((m) => m.checked_at);
-          if (checked.length > 0) {
-            // Server clock vs server stamp; the browser clock is only a fallback.
-            const now = serverTime ?? Date.now() / 1000;
-            setFreshness({ ageAtFetch: Math.max(0, now - Math.max(...checked)), stamp: performance.now() });
-          }
-        } else {
-          setPiState("error");
-        }
-        // fetchLabStatus never rejects; the fallback only keeps the types honest.
-        onLabRef.current(lab.status === "fulfilled" ? lab.value : { kind: "error" });
+        // Each result is applied as soon as it lands, so a slow lab never delays the Pi's rows.
+        const pi = fetchStatus().then(applyPi, () => {
+          if (!stopped) setPiState("error");
+        });
+        const lab = fetchLabStatus().then((v) => {
+          if (!stopped) onLabRef.current(v);
+        });
+        await Promise.allSettled([pi, lab]);
       } finally {
         inFlight = false;
-        schedule();
+        if (refreshAgain && !stopped) {
+          refreshAgain = false;
+          void tick();
+        } else {
+          schedule();
+        }
       }
     }
 

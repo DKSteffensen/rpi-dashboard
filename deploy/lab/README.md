@@ -12,12 +12,12 @@ The lab backend (`lab/`) runs on CT 194 (`p53/dashboard`, `192.168.0.194`, Ubunt
 
 Units, sudoers rules and `requirements.txt` changes never arrive via a pull (CLAUDE.md rule): when one changes, repeat the matching step here.
 
-Steps 1-2 and 4 run as root on CT 194 (`pct enter 194` on the Proxmox host, or ssh as root). Do production (step 3) after `lab/` has been merged to `main`; until then `/opt/lab/prod/lab` doesn't exist.
+Each block is one paste: it runs in its own `bash -e`, so the first failing command stops that block without closing your shell. Steps 1, 3 and 4 run as root on CT 194 (`pct enter 194` on the Proxmox host, or ssh as root). Do production (step 3) after `lab/` has been merged to `main`; until then `/opt/lab/prod/lab` doesn't exist.
 
 ## 1. Staging lab on CT 194 (sudo)
 
 ```bash
-set -e
+bash -e <<'SETUP'
 REPO=https://github.com/DKSteffensen/rpi-dashboard.git
 # uv once for everyone (skip if `command -v uv` already prints a path)
 command -v uv || curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
@@ -34,6 +34,7 @@ chmod 440 /etc/sudoers.d/lab-staging && visudo -cf /etc/sudoers.d/lab-staging
 systemctl daemon-reload
 systemctl enable --now lab-staging.service lab-staging-pull.timer
 sleep 3; curl -s http://127.0.0.1:5101/api/lab/health; echo
+SETUP
 ```
 
 The repo is public, so the clones need no Git credentials (the same as the existing user `dashboard`).
@@ -51,7 +52,7 @@ The change applies within a few seconds (`pve-firewall status` shows it is runni
 ## 3. Production lab on CT 194, after the merge to main (sudo)
 
 ```bash
-set -e
+bash -e <<'SETUP'
 REPO=https://github.com/DKSteffensen/rpi-dashboard.git
 useradd -m -s /usr/sbin/nologin lab
 install -d -o lab -g lab /opt/lab/prod
@@ -62,6 +63,7 @@ sudo -u lab -H uv pip install --python .venv/bin/python -r requirements.txt
 cp /opt/lab/prod/deploy/systemd/lab.service /opt/lab/prod/deploy/systemd/lab-pull.{service,timer} /etc/systemd/system/
 echo 'lab ALL=(root) NOPASSWD: /usr/bin/systemctl restart lab' > /etc/sudoers.d/lab
 chmod 440 /etc/sudoers.d/lab && visudo -cf /etc/sudoers.d/lab
+SETUP
 ```
 
 Then step 4, then:

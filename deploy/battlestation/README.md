@@ -20,19 +20,21 @@ Design: `docs/v0.2-design.md`, Artifact 2 "Wrapper on battlestation".
    chmod 600 ~/.ssh/authorized_keys
    ```
    `restrict` turns off port forwarding, PTY and agent forwarding, `from=` accepts the key only from CT 194, and `command=` means the key can run nothing but the wrapper.
-3. **(no sudo)** Check that sshd doesn't let clients set `WRAPPER_*` variables (they exist only for the tests): `grep -niE '^\s*(AcceptEnv|PermitUserEnvironment)' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf`. Nothing that matches `WRAPPER_` or `*`, and no `PermitUserEnvironment yes`, is fine.
+3. **(sudo)** Check what sshd lets clients pass: `sudo sshd -T | grep -iE 'acceptenv|permituserenvironment'`. Expected: no `acceptenv` beyond the usual `LANG LC_*`, and `permituserenvironment no`. (The wrapper also ignores its `WRAPPER_*` test variables whenever it runs under sshd.)
 4. **(sudo)** sshd must be running and enabled: `systemctl is-active sshd`; if not, `sudo systemctl enable --now sshd`.
 5. **(no sudo)** `llama.service` (user unit) gets `--no-models-autoload` next to `--models-max 1` in `ExecStart`, then `systemctl --user daemon-reload && systemctl --user restart llama`. With it, a request from Open WebUI no longer loads a model on its own: the panel decides what runs.
-6. **(no sudo)** Linger: `loginctl show-user dakrist -p Linger` must say `Linger=yes` (it did on 2026-12-17). If not: `loginctl enable-linger dakrist`.
-7. **(sudo)** Firewall: if UFW is active (`systemctl is-active ufw`), allow CT 194:
+6. **(no sudo)** GPU order: `~/AI/llama.cpp/build/bin/llama-server --list-devices` must list `CUDA0` as the RTX 5070 and `CUDA1` as the RTX 2070 SUPER, matching `cuda` in `lab/ai/config.py`. If it is the other way round, swap the two `cuda` values there (the model labels depend on it).
+7. **(no sudo)** Linger: `loginctl show-user dakrist -p Linger` must say `Linger=yes` (it did on 2026-12-17). If not: `loginctl enable-linger dakrist`.
+8. **(sudo)** Firewall: if UFW is active (`systemctl is-active ufw`), allow CT 194:
    ```bash
    sudo ufw allow from 192.168.0.194 to any port 22 proto tcp
    sudo ufw allow from 192.168.0.194 to any port 8001 proto tcp
    ```
-8. **Checks from CT 194** (as user `lab`, after `deploy/lab/README.md` step 4):
+9. **Checks from CT 194** (as root on CT 194, after `deploy/lab/README.md` step 4; user `lab` has no login shell):
    ```bash
-   ssh -i ~/.ssh/id_ed25519 -o UserKnownHostsFile=~/.ssh/known_hosts_battlestation dakrist@192.168.0.168 status
-   ssh -i ~/.ssh/id_ed25519 -o UserKnownHostsFile=~/.ssh/known_hosts_battlestation dakrist@192.168.0.168 'start nginx'; echo "exit $? (expect 2)"
+   SSH="sudo -u lab -H ssh -i /home/lab/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/home/lab/.ssh/known_hosts_battlestation dakrist@192.168.0.168"
+   $SSH status
+   $SSH 'start nginx'; echo "exit $? (expect 2)"
    curl -m2 http://192.168.0.168:8001/models | head -c 200
    ```
 

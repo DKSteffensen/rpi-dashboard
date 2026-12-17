@@ -56,7 +56,8 @@ COMMIT = read_commit()
 
 # ---- Status cache (Artifact 3 B) -----------------------------------------
 
-_lock = threading.Lock()  # one fetch at a time
+_lock = threading.Lock()  # one fetch at a time (held during SSH)
+_store_lock = threading.Lock()  # guards _cache/_generation for compare-and-store vs clear_cache()
 _cache = None  # (monotonic time of the fetch, status dict)
 _generation = 0  # bumped by clear_cache(); a fetch only caches if it hasn't changed
 
@@ -78,22 +79,25 @@ def get_status():
         if cached is not None:
             return cached
         gen = _generation
-        started = time.monotonic()
         checked_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         raw = _safe(wrapper.status)
         models = None
         if raw is not None and (raw.get("units") or {}).get("llama") == "active":
             models = _safe(router.list_models)
         s = status.build_status(raw, models, config, checked_at)
-        if gen == _generation:
-            _cache = (started, s)
+        # Age counts from the end of the fetch, so a slow SSH call doesn't leave
+        # waiters on the lock with an already-stale cache (one more SSH call each).
+        with _store_lock:
+            if gen == _generation:
+                _cache = (time.monotonic(), s)
         return s
 
 
 def clear_cache():
     global _cache, _generation
-    _cache = None
-    _generation += 1
+    with _store_lock:
+        _cache = None
+        _generation += 1
 
 
 def _safe(fn):

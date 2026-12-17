@@ -21,9 +21,11 @@ QUERY_TIMEOUT = 2  # each nvidia-smi / systemctl query
 ACTION_TIMEOUT = 8  # start / stop
 STATUS_BUDGET = 4.5  # status gives up on further queries after this (lab waits 6 s)
 
-# Test hooks only. sshd's `restrict` keeps a client from setting them.
-BIN = os.environ.get("WRAPPER_BIN_DIR", "/usr/bin")
-PROC = os.environ.get("WRAPPER_PROC_ROOT", "/proc")
+# Test hooks only, ignored under sshd (SSH_CONNECTION set), so even an sshd that
+# passes client environment variables can't point the wrapper at other binaries.
+_TEST = "SSH_CONNECTION" not in os.environ
+BIN = os.environ.get("WRAPPER_BIN_DIR", "/usr/bin") if _TEST else "/usr/bin"
+PROC = os.environ.get("WRAPPER_PROC_ROOT", "/proc") if _TEST else "/proc"
 
 
 def child_env():
