@@ -52,7 +52,7 @@ def require_json_content_type():
     mime = request.content_type.split(";")[0].strip().lower()
     if mime != "application/json":
         raise HTTPResponse(
-            body=json.dumps({"ok": False, "error": "Content-Type skal være application/json"}),
+            body=json.dumps({"ok": False, "error": "Content-Type must be application/json"}),
             status=415,
             headers={"Content-Type": "application/json"},
         )
@@ -87,7 +87,7 @@ def status():
 @app.post("/api/wake/<key>")
 def wake(key):
     if key not in commands.MACHINES:
-        raise HTTPError(404, "ukendt maskine")
+        raise HTTPError(404, "unknown machine")
     try:
         commands.wake(key)
         poller.burst(key)
@@ -100,7 +100,7 @@ def wake(key):
 @app.post("/api/shutdown/<key>")
 def shutdown(key):
     if key not in commands.MACHINES:
-        raise HTTPError(404, "ukendt maskine")
+        raise HTTPError(404, "unknown machine")
     try:
         commands.shutdown(key)
         poller.burst(key)
@@ -110,7 +110,7 @@ def shutdown(key):
         return {"ok": False, "error": str(e)}
 
 
-# ---- Statiske filer (frontend build) ------------------------------------
+# ---- Static files (frontend build) -------------------------------------
 
 @app.route("/")
 def index():
@@ -119,13 +119,13 @@ def index():
 
 @app.route("/assets/<filepath:path>")
 def assets(filepath):
-    """Vite lægger sine bundles her efter React-konvertering."""
+    """Vite puts its bundles (JS, CSS, fonts) here."""
     return static_file(filepath, root=os.path.join(DIST, "assets"))
 
 
 @app.route("/<filename>")
 def root_files(filename):
-    """Top-niveau filer som favicon.ico / vite.svg. Matcher ikke /api/* (flere segmenter)."""
+    """Top-level files such as favicon.ico / vite.svg. Doesn't match /api/* (more segments)."""
     return static_file(filename, root=DIST)
 
 

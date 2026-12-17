@@ -1,0 +1,51 @@
+"""Assemble an AiStatus from the wrapper's raw status and the router's models. Pure: no I/O."""
+
+UNIT_STATES = ("active", "inactive", "activating", "deactivating", "failed")
+
+
+def build_status(wrapper_raw, models, config, checked_at):
+    """wrapper_raw None means the wrapper didn't answer: reachable False, everything unknown."""
+    if wrapper_raw is None:
+        return {
+            "reachable": False,
+            "checked_at": checked_at,
+            "gpus": [],
+            "services": [_service(u, "unknown") for u in config.UNITS],
+            "models": None,
+        }
+
+    raw_units = wrapper_raw.get("units") or {}
+    services = []
+    for u in config.UNITS:
+        state = raw_units.get(u["id"])
+        services.append(_service(u, state if state in UNIT_STATES else "unknown"))
+
+    unit_ids = [u["id"] for u in config.UNITS]
+    by_uuid = {g.get("uuid"): g for g in wrapper_raw.get("gpus") or []}
+    gpus = []
+    for cfg in config.GPUS:
+        raw = by_uuid.get(cfg["uuid"])
+        if raw is None:
+            continue
+        holders = set()
+        other = 0
+        for p in raw.get("processes") or []:
+            unit = p.get("unit")
+            if unit in unit_ids:
+                holders.add(unit)
+            else:
+                other += p.get("used_mib") or 0
+        gpus.append({
+            "key": cfg["key"],
+            "name": cfg["name"],
+            "vram_used_mib": raw.get("memory_used_mib"),
+            "vram_total_mib": raw.get("memory_total_mib"),
+            "units": [u for u in unit_ids if u in holders],
+            "other_mib": other,
+        })
+
+    return {"reachable": True, "checked_at": checked_at, "gpus": gpus, "services": services, "models": models}
+
+
+def _service(unit, state):
+    return {"id": unit["id"], "label": unit["label"], "gpu": unit["gpu"], "state": state}

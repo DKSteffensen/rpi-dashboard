@@ -1,0 +1,10 @@
+# p53/dashboard (CT 194): deploys the staging branch to the lab staging service.
+[Unit]
+Description=Pull-deploy dashboard lab staging
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=lab-staging
+ExecStart=/opt/lab/staging/deploy/pull-deploy.sh /opt/lab/staging staging lab-staging http://127.0.0.1:5101/api/lab/health dev

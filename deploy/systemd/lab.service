@@ -1,0 +1,23 @@
+# p53/dashboard (CT 194): lab backend, production (real battlestation over SSH + router HTTP).
+[Unit]
+Description=Dashboard lab (production)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lab
+WorkingDirectory=/opt/lab/prod/lab
+Environment=DASHBOARD_ENV=prod
+Environment=LAB_HOST=0.0.0.0
+Environment=LAB_PORT=5100
+Environment=LAB_BS_HOST=dakrist@192.168.0.168
+Environment=LAB_SSH_KEY=/home/lab/.ssh/id_ed25519
+Environment=LAB_KNOWN_HOSTS=/home/lab/.ssh/known_hosts_battlestation
+Environment=LAB_ROUTER_URL=http://192.168.0.168:8001
+ExecStart=/opt/lab/prod/lab/.venv/bin/python app.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

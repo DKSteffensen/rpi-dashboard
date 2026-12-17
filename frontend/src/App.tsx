@@ -1,44 +1,49 @@
-import { postAction, type ActionType } from "./api";
-import Footer from "./Footer";
-import MachineCard, { type Machine } from "./MachineCard";
+import { useEffect, useState } from "react";
+import AiPanel from "./ai/AiPanel";
+import { useAiStatus } from "./ai/useAiStatus";
+import Footer, { ageSeconds } from "./Footer";
+import MachineCard from "./MachineCard";
 import { usePolling } from "./usePolling";
 
 export default function App() {
+  const ai = useAiStatus();
   // status is null until the first response: the machine list comes from the backend.
-  const { status, updated, freshness, burst } = usePolling();
+  const { status, piState, pi, freshness, burst } = usePolling(ai.receive);
 
-  async function onAction(type: ActionType, machine: Machine) {
-    if (type === "shutdown" && !confirm(`Luk ${machine.name} ned?`)) return;
-    try {
-      const data = await postAction(type, machine.key);
-      if (data.ok) burst(); // poll fast until the machine has changed state
-      else alert(`Fejl: ${data.error || "ukendt"}`);
-    } catch {
-      alert("Kunne ikke nå backend");
-    }
-  }
+  // Display-only ticker so the sync age counts up between polls.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const age = ageSeconds(freshness);
+  const sync =
+    piState === "error" ? "CAN'T REACH BACKEND" : age === null ? "UPDATING…" : `SYNC ${age}s AGO`;
 
   return (
-    <>
-      <header>
-        <h1>dakrist dashboard</h1>
-        <p>{updated}</p>
+    <div className="page">
+      <header className="top">
+        <h1>
+          HOMELAB<span className="accent"> //</span> CTRL
+        </h1>
+        <span className={`sync ${piState === "error" ? "red" : ""}`}>
+          <span className="sync-dot" />
+          {sync}
+        </span>
       </header>
-      {status === null ? (
-        <p className="placeholder">Henter maskiner…</p>
-      ) : (
-        <main className="grid">
-          {Object.entries(status).map(([key, m]) => (
-            <MachineCard
-              key={key}
-              machine={{ key, name: m.name, ip: m.ip }}
-              online={m.online}
-              onAction={onAction}
-            />
-          ))}
-        </main>
-      )}
+      <section className="section">
+        <h2 className="section-title">[ MACHINES ]</h2>
+        {status === null ? (
+          <p className="placeholder">Loading machines…</p>
+        ) : (
+          Object.entries(status).map(([key, m]) => (
+            <MachineCard key={key} machine={{ key, name: m.name, ip: m.ip }} online={m.online} ai={ai} burst={burst} />
+          ))
+        )}
+      </section>
+      <AiPanel ai={ai} pi={pi} burst={burst} />
       <Footer freshness={freshness} />
-    </>
+    </div>
   );
 }
