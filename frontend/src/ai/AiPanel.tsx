@@ -46,10 +46,10 @@ function Notice({ title, text, tone }: { title: string; text: string; tone?: "am
 export default function AiPanel({ ai, pi, burst }: Props) {
   const state = panelState(pi, ai.lab);
   return (
-    <section className="section">
+    <section className="section ai">
       <h2 className="section-title">[ AI CORE · BATTLESTATION ]</h2>
       {state === "CHECKING" && <Notice title="CHECKING" text="Waiting for status…" />}
-      {state === "OFFLINE" && <Notice title="OFFLINE" text="Battlestation is off. Power it on above to use AI." />}
+      {state === "OFFLINE" && <Notice title="OFFLINE" text="Battlestation is off. Power it on under MACHINES to use AI." />}
       {state === "LAB_UNREACHABLE" && (
         <Notice title="LAB UNREACHABLE" tone="amber" text="Can't reach the lab service on P53. Retrying." />
       )}
@@ -63,14 +63,21 @@ export default function AiPanel({ ai, pi, burst }: Props) {
 
 function Panel({ ai, status, burst }: { ai: AiControls; status: AiStatus; burst: () => void }) {
   return (
-    <div className="stack">
-      {status.gpus.map((g) => (
-        <GpuCard key={g.key} gpu={g} services={status.services} />
-      ))}
-      <h3 className="sub-title">MODEL</h3>
-      <ModelBox ai={ai} status={status} burst={burst} />
-      <h3 className="sub-title">SERVICES</h3>
-      <Services ai={ai} services={status.services} burst={burst} />
+    // The wrappers only matter for the desktop grid; on a phone they stack exactly as one column.
+    <div className="stack ai-grid">
+      <div className="stack ai-gpus">
+        {status.gpus.map((g) => (
+          <GpuCard key={g.key} gpu={g} services={status.services} />
+        ))}
+      </div>
+      <div className="stack ai-model">
+        <h3 className="sub-title">MODEL</h3>
+        <ModelBox ai={ai} status={status} burst={burst} />
+      </div>
+      <div className="stack ai-services">
+        <h3 className="sub-title">SERVICES</h3>
+        <Services ai={ai} services={status.services} burst={burst} />
+      </div>
     </div>
   );
 }
