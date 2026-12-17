@@ -141,46 +141,76 @@ Then open https://test.dashboard.dakrist.dev on the phone: the AI CORE section s
 
 # Part B: after merging the staging → main PR (prod)
 
-## 5. Production lab on CT 194 (sudo)
+Run in this order. Each block is one paste; the end of each says what to send back.
+
+## 5. CT 194, as root: prod lab + SSH key (sudo)
+
+Creates user `lab`, clones `main`, installs the venv, units and sudoers rule, makes the SSH key and pins battlestation's host key. Safe to re-run.
+
 ```bash
 bash -e <<'SETUP'
 REPO=https://github.com/DKSteffensen/rpi-dashboard.git
-useradd -m -s /usr/sbin/nologin lab
+EXPECTED=SHA256:u5B77iWiGDeU0ptwNjTcfH3SPv2F2mgNex5hSdMp8tw
+id lab >/dev/null 2>&1 || useradd -m -s /usr/sbin/nologin lab
 install -d -o lab -g lab /opt/lab/prod
-sudo -u lab git clone -b main "$REPO" /opt/lab/prod
+[ -d /opt/lab/prod/.git ] || sudo -u lab git clone -b main "$REPO" /opt/lab/prod
 cd /opt/lab/prod/lab
-sudo -u lab -H uv venv --python 3.13 .venv
+[ -x .venv/bin/python ] || sudo -u lab -H uv venv --python 3.13 .venv
 sudo -u lab -H uv pip install --python .venv/bin/python -r requirements.txt
 cp /opt/lab/prod/deploy/systemd/lab.service /opt/lab/prod/deploy/systemd/lab-pull.{service,timer} /etc/systemd/system/
 echo 'lab ALL=(root) NOPASSWD: /usr/bin/systemctl restart lab' > /etc/sudoers.d/lab
 chmod 440 /etc/sudoers.d/lab && visudo -cf /etc/sudoers.d/lab
+sudo -u lab -H bash -c 'install -d -m 700 ~/.ssh; [ -f ~/.ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N "" -C lab@dashboard -f ~/.ssh/id_ed25519; ssh-keyscan -t ed25519 192.168.0.168 2>/dev/null > ~/.ssh/known_hosts_battlestation'
+if sudo -u lab -H ssh-keygen -lf /home/lab/.ssh/known_hosts_battlestation | grep -q "$EXPECTED"; then
+  echo "HOST KEY OK"
+else
+  rm -f /home/lab/.ssh/known_hosts_battlestation
+  echo "HOST KEY MISMATCH: stop and send this output"; exit 1
+fi
+echo "=== send this line back:"
+cat /home/lab/.ssh/id_ed25519.pub
 SETUP
 ```
 
-## 6. SSH key for user lab only (sudo)
+Expected: `HOST KEY OK`, then one line starting `ssh-ed25519 AAAA` and ending `lab@dashboard`. **Send that line back** (it's a public key, safe to share).
 
-`lab-staging` gets no key, so staging can never reach battlestation.
+## 6. Battlestation: authorize the key (no sudo)
+
+Claude can do this one over Remote Control once you send the key. To do it yourself: open a terminal as `dakrist`, type `bash` first (these lines are bash, your shell is fish), put the line from step 5 between the quotes on the first line, and paste:
 
 ```bash
-sudo -u lab -H bash -c 'install -d -m 700 ~/.ssh && ssh-keygen -t ed25519 -N "" -C lab@dashboard -f ~/.ssh/id_ed25519 && ssh-keyscan -t ed25519 192.168.0.168 > ~/.ssh/known_hosts_battlestation'
-sudo -u lab -H ssh-keygen -lf /home/lab/.ssh/known_hosts_battlestation   # compare with the fingerprint below
-cat /home/lab/.ssh/id_ed25519.pub   # this goes into battlestation's authorized_keys
+KEY='ssh-ed25519 AAAA... lab@dashboard'
+cp -p ~/.ssh/authorized_keys ~/.ssh/authorized_keys.bak-$(date +%Y%m%d-%H%M%S)
+grep -qF "$KEY" ~/.ssh/authorized_keys || echo "restrict,from=\"192.168.0.194\",command=\"/home/dakrist/.local/bin/ai-wrapper\" $KEY" >> ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys; tail -1 ~/.ssh/authorized_keys
+exit
 ```
 
-The fingerprint must equal battlestation's own: `SHA256:u5B77iWiGDeU0ptwNjTcfH3SPv2F2mgNex5hSdMp8tw` (ED25519, read on battlestation 2026-12-17 with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`). If it differs, delete the file and stop: something else answered on 192.168.0.168.
+Expected: the last line shows `restrict,from="192.168.0.194",command="/home/dakrist/.local/bin/ai-wrapper" ssh-ed25519 AAAA... lab@dashboard`. The file already holds another key: this only appends (after a backup), and does nothing if the key is already there.
 
-## 7. Battlestation (no sudo) and (sudo)
+## 7. Battlestation: firewall and sshd check (sudo)
 
-See `deploy/battlestation/README.md`: the `authorized_keys` line with the key from step 6 (append, the file already has another key), the sshd check and UFW for 22 and 8001. The wrapper, `--no-models-autoload`, the GPU order and linger were done on 2026-12-17.
+```bash
+sudo ufw allow from 192.168.0.194 to any port 22 proto tcp
+sudo ufw allow from 192.168.0.194 to any port 8001 proto tcp
+sudo ufw status | grep 192.168.0.194
+sudo sshd -T | grep -iE '^(acceptenv|permituserenvironment)'
+```
 
-## 8. Start prod and check (sudo)
+Expected: two `ALLOW` lines for 22 and 8001 from 192.168.0.194, then `permituserenvironment no` (and at most an `acceptenv LANG LC_*` line). **Send the output back.**
 
-On CT 194:
+## 8. CT 194, as root: start prod and test (sudo)
 
 ```bash
 systemctl daemon-reload
 systemctl enable --now lab.service lab-pull.timer
-sleep 3; curl -s http://127.0.0.1:5100/api/lab/health; echo
+sleep 3
+curl -s http://127.0.0.1:5100/api/lab/health; echo
+SSH="sudo -u lab -H ssh -i /home/lab/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/home/lab/.ssh/known_hosts_battlestation dakrist@192.168.0.168"
+$SSH status | head -c 300; echo
+$SSH 'start nginx'; echo "exit $? (expect 2)"
+curl -s -m2 http://192.168.0.168:8001/models | head -c 200; echo
+curl -s http://127.0.0.1:5100/api/lab/ai/status | head -c 300; echo
 ```
 
-From the Pi: `curl -s http://192.168.0.194:5100/api/lab/health` must show `env "prod"`. Then open https://dashboard.dakrist.dev: with battlestation on, the AI CORE section shows the real GPUs, services and models. Logs: `journalctl -u lab -u lab-pull` on CT 194.
+Expected: health with `"env": "prod"`; `status` prints JSON starting `{"gpus"`; `start nginx` prints a usage line and `exit 2`; `/models` prints JSON; the last line has `"reachable": true`. **Send the output back.** Then open https://dashboard.dakrist.dev on the phone: AI CORE shows the real GPUs and services. Logs: `journalctl -u lab -u lab-pull` on CT 194.
