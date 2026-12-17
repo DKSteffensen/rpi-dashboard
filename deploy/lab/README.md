@@ -81,7 +81,7 @@ Checks: from the Pi, `curl -s -m3 http://192.168.0.194:5101/api/lab/health` answ
 
 Do both sites now. Until the prod lab runs (Part B), the prod site answers `/api/lab/*` with 502, which the panel shows as LAB UNREACHABLE; the prod frontend has no AI panel before the merge anyway. Each site gets `handle /api/lab/* { reverse_proxy 192.168.0.194:<5100 prod | 5101 staging> }` as its first block (more specific than any `/api/*` handling, so it wins).
 
-Run on the Pi. It makes a backup, inserts the two `handle` blocks right after each site's opening line (only if they aren't there yet), shows the change, checks the syntax with `caddy adapt`, and reloads; if either fails it restores the backup.
+Run on the Pi. It makes a backup, inserts the two `handle` blocks right after each site's opening line (only if they aren't there yet), shows the change, checks the syntax with `caddy adapt`, and restarts Caddy; if anything fails it restores the backup and restarts again.
 
 ```bash
 sudo bash -e <<'SETUP'
@@ -114,18 +114,19 @@ print("inserted /api/lab/* into both sites")
 PY
 diff -u "$BAK" "$F" || true
 # `caddy validate` can't be used here: it provisions TLS and needs the Cloudflare token,
-# which only the caddy service's environment has. `caddy adapt` checks the syntax only;
-# the reload then fails safely (the running config stays) if anything else is wrong.
-if caddy adapt --config "$F" --adapter caddyfile >/dev/null && systemctl reload caddy; then
-  echo "Caddy reloaded. Backup: $BAK"
+# which only the caddy service's environment has. `caddy adapt` checks the syntax only.
+# The Pi's caddy.service has no reload, so it is restarted (a second or two of downtime;
+# certificates are cached on disk).
+if caddy adapt --config "$F" --adapter caddyfile >/dev/null && systemctl restart caddy && sleep 2 && systemctl is-active --quiet caddy; then
+  echo "Caddy restarted. Backup: $BAK"
 else
-  cp -p "$BAK" "$F" && systemctl reload caddy || true
-  echo "failed: restored $BAK"; exit 1
+  cp -p "$BAK" "$F"; systemctl restart caddy || true
+  echo "failed: restored $BAK and restarted Caddy"; exit 1
 fi
 SETUP
 ```
 
-Roll back: `sudo cp -p /etc/caddy/Caddyfile.bak-<time> /etc/caddy/Caddyfile && sudo systemctl reload caddy` (the block prints the backup name).
+Roll back: `sudo cp -p /etc/caddy/Caddyfile.bak-<time> /etc/caddy/Caddyfile && sudo systemctl restart caddy` (the block prints the backup name).
 
 ## 4. Check staging (no sudo)
 
