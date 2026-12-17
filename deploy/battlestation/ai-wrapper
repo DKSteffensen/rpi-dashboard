@@ -1,0 +1,144 @@
+#!/usr/bin/python3 -I
+"""Forced-command wrapper for the dashboard lab on CT 194 (docs/v0.2-design.md, Artifact 2).
+
+Installed as ~/.local/bin/ai-wrapper and called by sshd via the authorized_keys
+`command=` option. Accepts exactly:
+    status              -> one JSON object {"gpus": [...], "units": {...}}, exit 0
+    start <unit>        -> systemctl --user --no-block start <unit>.service
+    stop <unit>         -> systemctl --user --no-block stop <unit>.service
+Exit codes: 0 ok, 1 failed (stderr says why), 2 unknown command or unit.
+No shell anywhere: arguments are matched against a fixed whitelist and passed as a list.
+"""
+import json
+import os
+import pwd
+import subprocess
+import sys
+import time
+
+UNITS = ("llama", "comfyui@5070", "comfyui@2070", "chatterbox")
+QUERY_TIMEOUT = 2  # each nvidia-smi / systemctl query
+ACTION_TIMEOUT = 8  # start / stop
+STATUS_BUDGET = 4.5  # status gives up on further queries after this (lab waits 6 s)
+
+# Test hooks only. sshd's `restrict` keeps a client from setting them.
+BIN = os.environ.get("WRAPPER_BIN_DIR", "/usr/bin")
+PROC = os.environ.get("WRAPPER_PROC_ROOT", "/proc")
+
+
+def child_env():
+    uid = os.getuid()
+    run = f"/run/user/{uid}"
+    try:
+        home = pwd.getpwuid(uid).pw_dir
+    except KeyError:
+        home = os.environ.get("HOME", "/")
+    return {
+        "PATH": "/usr/bin:/bin",
+        "HOME": home,
+        "XDG_RUNTIME_DIR": run,
+        "DBUS_SESSION_BUS_ADDRESS": f"unix:path={run}/bus",
+    }
+
+
+def run(argv, timeout):
+    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=child_env())
+
+
+def usage():
+    print("usage: status | start <unit> | stop <unit>; units: " + ", ".join(UNITS), file=sys.stderr)
+    sys.exit(2)
+
+
+def csv_rows(text):
+    return [[c.strip() for c in line.split(",")] for line in text.splitlines() if line.strip()]
+
+
+def unit_of(pid):
+    """Whitelisted unit owning this pid, from its cgroup path, or None."""
+    try:
+        with open(os.path.join(PROC, str(pid), "cgroup")) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        last = line.rsplit("/", 1)[-1]
+        if last.endswith(".service") and last[: -len(".service")] in UNITS:
+            return last[: -len(".service")]
+    return None
+
+
+def status():
+    deadline = time.monotonic() + STATUS_BUDGET
+
+    def query(argv):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return None
+        try:
+            r = run(argv, min(QUERY_TIMEOUT, left))
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return r.stdout if r.returncode == 0 else None
+
+    units = {u: "unknown" for u in UNITS}
+    out = query([os.path.join(BIN, "systemctl"), "--user", "show", "-p", "Id", "-p", "ActiveState",
+                 *[u + ".service" for u in UNITS]])
+    if out is not None:
+        for block in out.split("\n\n"):
+            props = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+            unit = props.get("Id", "")
+            if unit.endswith(".service") and unit[: -len(".service")] in UNITS and props.get("ActiveState"):
+                units[unit[: -len(".service")]] = props["ActiveState"]
+
+    gpus = []
+    nvsmi = os.path.join(BIN, "nvidia-smi")
+    out = query([nvsmi, "--query-gpu=uuid,name,memory.used,memory.total", "--format=csv,noheader,nounits"])
+    if out is not None:
+        try:
+            for row in csv_rows(out):
+                gpus.append({"uuid": row[0], "name": row[1], "memory_used_mib": int(row[2]),
+                             "memory_total_mib": int(row[3]), "processes": []})
+        except (IndexError, ValueError):
+            gpus = []
+    if gpus:
+        out = query([nvsmi, "--query-compute-apps=pid,gpu_uuid,used_memory", "--format=csv,noheader,nounits"])
+        by_uuid = {g["uuid"]: g for g in gpus}
+        for row in csv_rows(out or ""):
+            try:
+                pid, uuid, used = int(row[0]), row[1], int(row[2])
+            except (IndexError, ValueError):
+                continue
+            if uuid in by_uuid:
+                by_uuid[uuid]["processes"].append({"pid": pid, "used_mib": used, "unit": unit_of(pid)})
+
+    print(json.dumps({"gpus": gpus, "units": units}))
+    sys.exit(0)
+
+
+def action(verb, unit):
+    try:
+        r = run([os.path.join(BIN, "systemctl"), "--user", "--no-block", verb, unit + ".service"], ACTION_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        print(f"{verb} {unit}: timeout", file=sys.stderr)
+        sys.exit(1)
+    except OSError as e:
+        print(f"{verb} {unit}: {e}", file=sys.stderr)
+        sys.exit(1)
+    if r.returncode != 0:
+        print((r.stderr or "").strip() or f"{verb} {unit}: exit {r.returncode}", file=sys.stderr)
+        sys.exit(1)
+    sys.exit(0)
+
+
+def main():
+    words = os.environ.get("SSH_ORIGINAL_COMMAND", "").split()
+    if words == ["status"]:
+        status()
+    if len(words) == 2 and words[0] in ("start", "stop") and words[1] in UNITS:
+        action(words[0], words[1])
+    usage()
+
+
+if __name__ == "__main__":
+    main()
