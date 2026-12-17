@@ -12,7 +12,9 @@ The lab backend (`lab/`) runs on CT 194 (`p53/dashboard`, `192.168.0.194`, Ubunt
 
 Units, sudoers rules and `requirements.txt` changes never arrive via a pull (CLAUDE.md rule): when one changes, repeat the matching step here.
 
-Each block is one paste: it runs in its own `bash -e`, so the first failing command stops that block without closing your shell. Steps 1, 3 and 4 run as root on CT 194 (`pct enter 194` on the Proxmox host, or ssh as root). Do production (step 3) after `lab/` has been merged to `main`; until then `/opt/lab/prod/lab` doesn't exist.
+Two parts, numbered in the order you run them: **Part A now** (staging, mock only), **Part B after merging the staging → main PR** (prod, real battlestation; before the merge `/opt/lab/prod/lab` doesn't exist on `main`). Each code block is one paste: it runs in its own `bash -e`, so the first failing command stops that block without closing your shell. CT 194 steps run as root (`pct enter 194` on the Proxmox host, or ssh as root).
+
+# Part A: now (staging)
 
 ## 1. Staging lab on CT 194 (sudo)
 
@@ -75,50 +77,9 @@ If `nft` answers "Operation not supported" or similar, stop and report it (the c
 
 Checks: from the Pi, `curl -s -m3 http://192.168.0.194:5101/api/lab/health` answers; from your PC or phone on the LAN (not the Pi), `curl -m3 http://192.168.0.194:5101/api/lab/health` times out; `ssh` to CT 194 and the staging app on 5000 work as before. To undo: `nft delete table inet lab_guard`, then remove the `include` line from `/etc/nftables.conf`.
 
-## 3. Production lab on CT 194, after the merge to main (sudo)
+## 3. Pi: Caddy (sudo)
 
-```bash
-bash -e <<'SETUP'
-REPO=https://github.com/DKSteffensen/rpi-dashboard.git
-useradd -m -s /usr/sbin/nologin lab
-install -d -o lab -g lab /opt/lab/prod
-sudo -u lab git clone -b main "$REPO" /opt/lab/prod
-cd /opt/lab/prod/lab
-sudo -u lab -H uv venv --python 3.13 .venv
-sudo -u lab -H uv pip install --python .venv/bin/python -r requirements.txt
-cp /opt/lab/prod/deploy/systemd/lab.service /opt/lab/prod/deploy/systemd/lab-pull.{service,timer} /etc/systemd/system/
-echo 'lab ALL=(root) NOPASSWD: /usr/bin/systemctl restart lab' > /etc/sudoers.d/lab
-chmod 440 /etc/sudoers.d/lab && visudo -cf /etc/sudoers.d/lab
-SETUP
-```
-
-Then step 4, then:
-
-```bash
-systemctl daemon-reload
-systemctl enable --now lab.service lab-pull.timer
-sleep 3; curl -s http://127.0.0.1:5100/api/lab/health; echo
-```
-
-## 4. SSH key for user lab only (sudo)
-
-`lab-staging` gets no key, so staging can never reach battlestation.
-
-```bash
-sudo -u lab -H bash -c 'install -d -m 700 ~/.ssh && ssh-keygen -t ed25519 -N "" -C lab@dashboard -f ~/.ssh/id_ed25519 && ssh-keyscan -t ed25519 192.168.0.168 > ~/.ssh/known_hosts_battlestation'
-sudo -u lab -H ssh-keygen -lf /home/lab/.ssh/known_hosts_battlestation   # compare with the fingerprint below
-cat /home/lab/.ssh/id_ed25519.pub   # this goes into battlestation's authorized_keys
-```
-
-The fingerprint must equal battlestation's own: `SHA256:u5B77iWiGDeU0ptwNjTcfH3SPv2F2mgNex5hSdMp8tw` (ED25519, read on battlestation 2026-12-17 with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`). If it differs, delete the file and stop: something else answered on 192.168.0.168.
-
-## 5. Battlestation (no sudo) and (sudo)
-
-See `deploy/battlestation/README.md` (wrapper, authorized_keys line with the key from step 4, `--no-models-autoload`, linger, UFW).
-
-## 6. Pi: Caddy (sudo)
-
-In the Pi's Caddyfile (usually `/etc/caddy/Caddyfile`), add a `handle` block at the top of each site, before the existing `/api` handling:
+Do both sites now. Until the prod lab runs (Part B), the prod site answers `/api/lab/*` with 502, which the panel shows as LAB UNREACHABLE; the prod frontend has no AI panel before the merge anyway. In the Pi's Caddyfile (usually `/etc/caddy/Caddyfile`), add a `handle` block at the top of each site, before the existing `/api` handling:
 
 ```
 dashboard.dakrist.dev {
@@ -140,14 +101,59 @@ test.dashboard.dakrist.dev {
 sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy
 ```
 
-## 7. Checks (no sudo)
+## 4. Check staging (no sudo)
 
 From the Pi:
 
 ```bash
-curl -s http://192.168.0.194:5101/api/lab/health; echo   # staging: env "dev"
-curl -s http://192.168.0.194:5100/api/lab/health; echo   # prod, after step 3: env "prod"
+curl -s http://192.168.0.194:5101/api/lab/health; echo   # env "dev"
 curl -s https://test.dashboard.dakrist.dev/api/lab/ai/status | head -c 300; echo
 ```
 
 Then open https://test.dashboard.dakrist.dev on the phone: the AI CORE section shows the mock panel. Logs: `journalctl -u lab-staging -u lab-staging-pull` on CT 194.
+
+# Part B: after merging the staging → main PR (prod)
+
+## 5. Production lab on CT 194 (sudo)
+```bash
+bash -e <<'SETUP'
+REPO=https://github.com/DKSteffensen/rpi-dashboard.git
+useradd -m -s /usr/sbin/nologin lab
+install -d -o lab -g lab /opt/lab/prod
+sudo -u lab git clone -b main "$REPO" /opt/lab/prod
+cd /opt/lab/prod/lab
+sudo -u lab -H uv venv --python 3.13 .venv
+sudo -u lab -H uv pip install --python .venv/bin/python -r requirements.txt
+cp /opt/lab/prod/deploy/systemd/lab.service /opt/lab/prod/deploy/systemd/lab-pull.{service,timer} /etc/systemd/system/
+echo 'lab ALL=(root) NOPASSWD: /usr/bin/systemctl restart lab' > /etc/sudoers.d/lab
+chmod 440 /etc/sudoers.d/lab && visudo -cf /etc/sudoers.d/lab
+SETUP
+```
+
+## 6. SSH key for user lab only (sudo)
+
+`lab-staging` gets no key, so staging can never reach battlestation.
+
+```bash
+sudo -u lab -H bash -c 'install -d -m 700 ~/.ssh && ssh-keygen -t ed25519 -N "" -C lab@dashboard -f ~/.ssh/id_ed25519 && ssh-keyscan -t ed25519 192.168.0.168 > ~/.ssh/known_hosts_battlestation'
+sudo -u lab -H ssh-keygen -lf /home/lab/.ssh/known_hosts_battlestation   # compare with the fingerprint below
+cat /home/lab/.ssh/id_ed25519.pub   # this goes into battlestation's authorized_keys
+```
+
+The fingerprint must equal battlestation's own: `SHA256:u5B77iWiGDeU0ptwNjTcfH3SPv2F2mgNex5hSdMp8tw` (ED25519, read on battlestation 2026-12-17 with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`). If it differs, delete the file and stop: something else answered on 192.168.0.168.
+
+## 7. Battlestation (no sudo) and (sudo)
+
+See `deploy/battlestation/README.md`: the `authorized_keys` line with the key from step 6 (append, the file already has another key), the sshd check and UFW for 22 and 8001. The wrapper, `--no-models-autoload`, the GPU order and linger were done on 2026-12-17.
+
+## 8. Start prod and check (sudo)
+
+On CT 194:
+
+```bash
+systemctl daemon-reload
+systemctl enable --now lab.service lab-pull.timer
+sleep 3; curl -s http://127.0.0.1:5100/api/lab/health; echo
+```
+
+From the Pi: `curl -s http://192.168.0.194:5100/api/lab/health` must show `env "prod"`. Then open https://dashboard.dakrist.dev: with battlestation on, the AI CORE section shows the real GPUs, services and models. Logs: `journalctl -u lab -u lab-pull` on CT 194.

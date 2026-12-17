@@ -13,7 +13,7 @@ Design: `docs/v0.2-design.md`, Artifact 2 "Wrapper on battlestation".
    chmod 755 ~/.local/bin/ai-wrapper
    SSH_ORIGINAL_COMMAND=status ~/.local/bin/ai-wrapper | python3 -m json.tool   # read-only check
    ```
-2. **(no sudo)** Authorize CT 194's key. Take the public key printed in `deploy/lab/README.md` step 4 and append one line to `~/.ssh/authorized_keys` (the file already has another key: append, never overwrite), built from `authorized_keys.line` (replace the placeholder with the key):
+2. **(no sudo)** Authorize CT 194's key. Take the public key printed in `deploy/lab/README.md` step 6 and append one line to `~/.ssh/authorized_keys` (the file already has another key: append, never overwrite), built from `authorized_keys.line` (replace the placeholder with the key):
    ```bash
    mkdir -p ~/.ssh && chmod 700 ~/.ssh
    echo 'restrict,from="192.168.0.194",command="/home/dakrist/.local/bin/ai-wrapper" ssh-ed25519 AAAA... lab@dashboard' >> ~/.ssh/authorized_keys
@@ -30,7 +30,7 @@ Design: `docs/v0.2-design.md`, Artifact 2 "Wrapper on battlestation".
    sudo ufw allow from 192.168.0.194 to any port 22 proto tcp
    sudo ufw allow from 192.168.0.194 to any port 8001 proto tcp
    ```
-9. **Checks from CT 194** (as root on CT 194, after `deploy/lab/README.md` step 4; user `lab` has no login shell):
+9. **Checks from CT 194** (as root on CT 194, after `deploy/lab/README.md` step 6; user `lab` has no login shell):
    ```bash
    SSH="sudo -u lab -H ssh -i /home/lab/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/home/lab/.ssh/known_hosts_battlestation dakrist@192.168.0.168"
    $SSH status
