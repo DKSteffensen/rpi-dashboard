@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Homelab control v0.2</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#05080c}
+button{font-family:'Chakra Petch',sans-serif;cursor:pointer;text-transform:uppercase;letter-spacing:.08em;transition:box-shadow .15s,background .15s}
+button:disabled{cursor:default}
+.hud{position:relative}
+.hud::before,.hud::after{content:"";position:absolute;width:12px;height:12px;pointer-events:none}
+.hud::before{top:-1px;left:-1px;border-top:2px solid #22d3ee;border-left:2px solid #22d3ee}
+.hud::after{bottom:-1px;right:-1px;border-bottom:2px solid #22d3ee;border-right:2px solid #22d3ee}
+.seg{background-image:repeating-linear-gradient(90deg,transparent 0 6px,#05080c 6px 8px)}
+a{color:#22d3ee}a:hover{color:#67e8f9}
+</style>
+</helmet>
+<div style="width: 360px; min-height: 640px; box-sizing: border-box; background-color: #05080c; background-image: linear-gradient(rgba(34,211,238,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(34,211,238,.045) 1px, transparent 1px); background-size: 24px 24px; color: #d7e3ea; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; padding: 16px 12px 24px; display: flex; flex-direction: column; gap: 20px">
+
+  <header style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(34,211,238,.25); padding-bottom: 10px">
+    <h1 style="margin: 0; font-family: 'Chakra Petch', sans-serif; font-size: 19px; font-weight: 700; letter-spacing: .14em; color: #e6fbff; text-shadow: 0 0 10px rgba(34,211,238,.55)">HOMELAB<span style="color: #22d3ee"> //</span> CTRL</h1>
+    <span style="font-size: 11px; color: #8fa3ad; display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; background: #22d3ee; box-shadow: 0 0 6px #22d3ee"></span>{{ageText}}</span>
+  </header>
+
+  <!-- Machines -->
+  <section style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 600; letter-spacing: .2em; color: #22d3ee">[ MACHINES ]</h2>
+    <sc-for list="{{machines}}" as="m" hint-placeholder-count="2">
+      <div class="hud" style="display: flex; align-items: center; gap: 10px; background: rgba(10,20,28,.85); border: 1px solid #14313b; padding: 8px 8px 8px 12px; min-height: 60px; box-sizing: border-box">
+        <span style="width: 9px; height: 9px; flex: none; transform: rotate(45deg); background: {{m.dot}}; box-shadow: {{m.glow}}"></span>
+        <div style="flex: 1; min-width: 0">
+          <div style="font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 15px; letter-spacing: .04em">{{m.name}}</div>
+          <div style="font-size: 11px; letter-spacing: .08em; color: {{m.stateColor}}">{{m.stateText}}</div>
+        </div>
+        <sc-if value="{{m.canWake}}" hint-placeholder-val="{{false}}">
+          <button onClick="{{m.wake}}" style="min-height: 44px; min-width: 96px; padding: 0 12px; border: 1px solid #22d3ee; background: rgba(34,211,238,.1); color: #a5f3fc; font-size: 13px; font-weight: 600; box-shadow: 0 0 12px rgba(34,211,238,.25)">Power on</button>
+        </sc-if>
+        <sc-if value="{{m.canStop}}" hint-placeholder-val="{{true}}">
+          <button onClick="{{m.stop}}" style="min-height: 44px; min-width: 96px; padding: 0 12px; border: 1px solid {{m.stopBorder}}; background: {{m.stopBg}}; color: {{m.stopColor}}; font-size: 13px; font-weight: 600">{{m.stopLabel}}</button>
+        </sc-if>
+      </div>
+    </sc-for>
+  </section>
+
+  <!-- AI -->
+  <section style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 600; letter-spacing: .2em; color: #22d3ee">[ AI CORE · BATTLESTATION ]</h2>
+
+    <sc-if value="{{aiOff}}" hint-placeholder-val="{{false}}">
+      <div class="hud" style="background: rgba(10,20,28,.85); border: 1px solid #14313b; padding: 16px; display: flex; flex-direction: column; gap: 4px">
+        <div style="font-family: 'Chakra Petch', sans-serif; font-weight: 600; letter-spacing: .08em; color: #8fa3ad">OFFLINE</div>
+        <div style="font-size: 12px; color: #8fa3ad">Battlestation is off. Power it on above to use AI.</div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{aiNotReady}}" hint-placeholder-val="{{false}}">
+      <div class="hud" style="background: rgba(10,20,28,.85); border: 1px solid #14313b; padding: 16px; display: flex; flex-direction: column; gap: 4px">
+        <div style="font-family: 'Chakra Petch', sans-serif; font-weight: 600; letter-spacing: .08em; color: #fbbf24">NOT READY</div>
+        <div style="font-size: 12px; color: #8fa3ad">Battlestation is on but not answering yet. Retrying every 2 s.</div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{aiReady}}" hint-placeholder-val="{{true}}">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <sc-for list="{{gpus}}" as="g" hint-placeholder-count="2">
+          <div class="hud" style="background: rgba(10,20,28,.85); border: 1px solid #14313b; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; justify-content: space-between; align-items: baseline">
+              <span style="font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 15px; letter-spacing: .04em">{{g.name}}</span>
+              <span style="font-size: 12px; color: #a5f3fc">{{g.vramText}}</span>
+            </div>
+            <div style="height: 10px; background: #0c1a22; border: 1px solid #14313b">
+              <div class="seg" style="height: 100%; width: {{g.pct}}%; background-color: #22d3ee; box-shadow: 0 0 10px rgba(34,211,238,.6)"></div>
+            </div>
+            <div style="font-size: 11px; letter-spacing: .04em; color: {{g.usedByColor}}">{{g.usedBy}}</div>
+          </div>
+        </sc-for>
+
+        <h3 style="margin: 8px 0 0; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 600; letter-spacing: .2em; color: #8fa3ad">MODEL</h3>
+        <div class="hud" style="background: rgba(10,20,28,.85); border: 1px solid #14313b; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+          <sc-for list="{{loadedRows}}" as="md" hint-placeholder-count="1">
+            <div style="display: flex; align-items: center; gap: 8px">
+              <span style="width: 8px; height: 8px; flex: none; transform: rotate(45deg); background: {{md.dot}}; box-shadow: 0 0 8px {{md.dot}}"></span>
+              <div style="flex: 1; min-width: 0">
+                <div style="font-size: 13px; font-weight: 500; color: #e6fbff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{md.id}}</div>
+                <div style="font-size: 11px; color: #8fa3ad">{{md.sub}}</div>
+              </div>
+              <button onClick="{{md.act}}" disabled="{{md.disabled}}" style="min-height: 44px; min-width: 88px; padding: 0 10px; border: 1px solid {{md.border}}; background: {{md.bg}}; color: {{md.color}}; font-size: 12px; font-weight: 600">{{md.label}}</button>
+            </div>
+          </sc-for>
+          <sc-if value="{{noneLoaded}}" hint-placeholder-val="{{false}}">
+            <div style="font-size: 12px; color: #8fa3ad">{{noneText}}</div>
+          </sc-if>
+          <label for="modelSelect" style="font-size: 11px; letter-spacing: .12em; color: #8fa3ad">SWITCH TO</label>
+          <div style="display: flex; gap: 8px">
+            <select id="modelSelect" value="{{selected}}" onChange="{{pick}}" disabled="{{selectDisabled}}" style="flex: 1; min-width: 0; min-height: 44px; background: #050b10; color: #d7e3ea; border: 1px solid #1f4a57; border-radius: 0; padding: 0 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px">
+              <sc-for list="{{options}}" as="o" hint-placeholder-count="5">
+                <option value="{{o.id}}">{{o.label}}</option>
+              </sc-for>
+            </select>
+            <button onClick="{{load}}" disabled="{{selectDisabled}}" style="min-height: 44px; min-width: 72px; padding: 0 10px; border: 1px solid {{loadBorder}}; background: {{loadBg}}; color: {{loadColor}}; font-size: 12px; font-weight: 600">{{loadLabel}}</button>
+          </div>
+        </div>
+
+        <h3 style="margin: 8px 0 0; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 600; letter-spacing: .2em; color: #8fa3ad">SERVICES</h3>
+        <div class="hud" style="background: rgba(10,20,28,.85); border: 1px solid #14313b">
+          <sc-for list="{{services}}" as="s" hint-placeholder-count="4">
+            <div style="display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; min-height: 56px; box-sizing: border-box; border-top: 1px solid {{s.sep}}">
+              <span style="width: 8px; height: 8px; flex: none; transform: rotate(45deg); background: {{s.dot}}; box-shadow: {{s.glow}}"></span>
+              <div style="flex: 1; min-width: 0">
+                <div style="font-size: 13px; font-weight: 500; color: #e6fbff">{{s.label}}</div>
+                <div style="font-size: 11px; letter-spacing: .06em; color: #8fa3ad">{{s.sub}}</div>
+              </div>
+              <button onClick="{{s.act}}" disabled="{{s.disabled}}" style="min-height: 44px; min-width: 88px; padding: 0 10px; border: 1px solid {{s.border}}; background: {{s.bg}}; color: {{s.color}}; font-size: 12px; font-weight: 600">{{s.btn}}</button>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-if>
+  </section>
+
+  <footer style="font-size: 10px; letter-spacing: .14em; color: #5f7480; text-align: center">MOCKUP · FAKE DATA · BUILD a1b2c3d</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scenario":{"editor":"enum","options":["Before gaming","From the sofa","Not ready"],"default":"Before gaming"},"$preview":{"width":360,"height":980}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = this.initial(p.scenario ?? 'Before gaming'); this.timers = []; }
+  initial(sc) {
+    const models = [
+      { id: 'qwen-4-35B-A3B-IQ3', gpus: ['5070', '2070'], mib: [11200, 7600], state: 'unloaded' },
+      { id: 'preset-2 (large)', gpus: ['5070'], mib: [9400, 0], state: sc === 'Before gaming' ? 'loaded' : 'unloaded' },
+      { id: 'preset-3', gpus: ['5070'], mib: [7800, 0], state: 'unloaded' },
+      { id: 'preset-4 (small)', gpus: ['2070'], mib: [0, 5200], state: 'unloaded' },
+      { id: 'preset-5', gpus: ['2070'], mib: [0, 4300], state: 'unloaded' },
+      { id: 'preset-6', gpus: ['5070'], mib: [6100, 0], state: 'unloaded' }
+    ];
+    const svc = { 'llama': 'active', 'comfyui@5070': sc === 'Before gaming' ? 'active' : 'inactive', 'comfyui@2070': 'inactive', 'chatterbox': 'inactive' };
+    const bs = sc === 'From the sofa' ? 'off' : sc === 'Not ready' ? 'notready' : 'on';
+    return { bs, p53: 'on', models, svc, armed: null, age: 2, pick: null };
+  }
+  componentDidMount() { this.tick = setInterval(() => this.setState({ age: (this.state.age + 1) % 5 }), 1000); }
+  componentWillUnmount() { clearInterval(this.tick); this.timers.forEach(clearTimeout); clearTimeout(this.armT); }
+  componentDidUpdate(prev) {
+    if (prev.scenario !== this.props.scenario) { this.timers.forEach(clearTimeout); this.timers = []; this.setState(this.initial(this.props.scenario ?? 'Before gaming')); }
+  }
+  later(ms, fn) { this.timers.push(setTimeout(fn, ms)); }
+  // Two-tap: first tap arms for 5 s, second tap runs.
+  twoTap(key, run) {
+    if (this.state.armed === key) { clearTimeout(this.armT); this.setState({ armed: null }); run(); return; }
+    clearTimeout(this.armT);
+    this.setState({ armed: key });
+    this.armT = setTimeout(() => this.setState({ armed: null }), 5000);
+  }
+  setModel(id, state) { this.setState({ models: this.state.models.map(m => m.id === id ? { ...m, state } : m) }); }
+  setSvc(id, state) { this.setState({ svc: { ...this.state.svc, [id]: state } }); }
+  renderVals() {
+    const S = this.state;
+    const cyan = { border: '#22d3ee', bg: 'rgba(34,211,238,.1)', color: '#a5f3fc' };
+    const red = { border: 'rgba(248,81,73,.6)', bg: 'rgba(248,81,73,.06)', color: '#ff8a80' };
+    const redArmed = { border: '#ff5a4e', bg: '#ff5a4e', color: '#05080c' };
+    const muted = { border: '#1f3a44', bg: 'transparent', color: '#5f7480' };
+    const GREEN = '#34d399', GREY = '#3b4a54', AMBER = '#fbbf24';
+    const glow = c => c === GREY ? 'none' : '0 0 8px ' + c;
+
+    const machines = [
+      { key: 'p53', name: 'P53', on: S.p53 === 'on' },
+      { key: 'bs', name: 'Battlestation', on: S.bs !== 'off' && S.bs !== 'booting', booting: S.bs === 'booting', stopping: S.bs === 'stopping' }
+    ].map(m => {
+      const armed = S.armed === 'machine:' + m.key;
+      const busy = !!(m.booting || m.stopping);
+      const dot = busy ? AMBER : m.on ? GREEN : GREY;
+      const look = armed ? redArmed : red;
+      return {
+        name: m.name, dot, glow: glow(dot),
+        stateText: m.booting ? 'BOOTING…' : m.stopping ? 'SHUTTING DOWN…' : m.on ? 'ONLINE' : 'OFFLINE',
+        stateColor: busy ? AMBER : m.on ? GREEN : '#8fa3ad',
+        canWake: !m.on && !busy, canStop: m.on && !busy,
+        stopLabel: armed ? 'Confirm' : 'Shut down',
+        stopBorder: look.border, stopBg: look.bg, stopColor: look.color,
+        wake: () => {
+          if (m.key !== 'bs') return;
+          this.setState({ bs: 'booting' });
+          this.later(2500, () => this.setState({ bs: 'notready' }));
+          this.later(5500, () => this.setState({ bs: 'on' }));
+        },
+        stop: () => this.twoTap('machine:' + m.key, () => {
+          if (m.key !== 'bs') return;
+          this.setState({ bs: 'stopping' });
+          this.later(2500, () => this.setState(this.initial('From the sofa')));
+        })
+      };
+    });
+
+    const llamaUp = S.svc.llama === 'active';
+    const used = { '5070': 600, '2070': 0 };
+    const by = { '5070': [], '2070': [] };
+    S.models.forEach(m => { if (llamaUp && (m.state === 'loaded' || m.state === 'loading')) { used['5070'] += m.mib[0]; used['2070'] += m.mib[1]; m.gpus.forEach(g => by[g].includes('llama') || by[g].push('llama')); } });
+    if (S.svc['comfyui@5070'] === 'active') { used['5070'] += 2100; by['5070'].push('ComfyUI 5070'); }
+    if (S.svc['comfyui@2070'] === 'active') { used['2070'] += 1800; by['2070'].push('ComfyUI 2070'); }
+    if (S.svc.chatterbox === 'active') { used['2070'] += 2900; by['2070'].push('Chatterbox'); }
+    const tot = { '5070': 12227, '2070': 8192 };
+    const gpus = ['5070', '2070'].map(k => ({
+      name: k === '5070' ? 'RTX 5070' : 'RTX 2070 SUPER',
+      vramText: (used[k] / 1024).toFixed(1) + ' / ' + Math.round(tot[k] / 1024) + ' GB',
+      pct: Math.min(100, Math.round(100 * used[k] / tot[k])),
+      usedBy: by[k].length ? '▸ IN USE BY: ' + by[k].join(', ') : '▸ IDLE',
+      usedByColor: by[k].length ? '#d7e3ea' : '#8fa3ad'
+    }));
+
+    const gpuText = m => m.gpus.length === 2 ? 'both GPUs' : m.gpus[0];
+    const active = S.models.filter(m => llamaUp && (m.state === 'loaded' || m.state === 'loading'));
+    const loadedRows = active.map(m => {
+      const key = 'model:' + m.id, armed = S.armed === key, loading = m.state === 'loading';
+      const look = loading ? muted : (armed ? redArmed : red);
+      return {
+        id: m.id, dot: loading ? AMBER : GREEN,
+        sub: gpuText(m) + ' · ' + (loading ? 'loading…' : 'loaded'),
+        label: loading ? 'Loading…' : (armed ? 'Confirm' : 'Unload'), disabled: loading,
+        act: loading ? () => {} : () => this.twoTap(key, () => this.setModel(m.id, 'unloaded')),
+        border: look.border, bg: look.bg, color: look.color
+      };
+    });
+    const free = S.models.filter(m => !active.includes(m));
+    const selected = free.some(m => m.id === S.pick) ? S.pick : (free[0] ? free[0].id : '');
+    const options = free.map(m => ({ id: m.id, label: m.id + ' · ' + gpuText(m) }));
+    const selectDisabled = !llamaUp || active.some(m => m.state === 'loading') || !free.length;
+    const replaces = active.length > 0, loadArmed = S.armed === 'load';
+    const lk = selectDisabled ? muted : (loadArmed ? redArmed : cyan);
+    const doLoad = () => {
+      // v0.2: models-max 1, so loading replaces the current model (rules come in v0.3)
+      this.setState({ models: S.models.map(x => x.id === selected ? { ...x, state: 'loading' } : { ...x, state: 'unloaded' }) });
+      this.later(2500, () => this.setModel(selected, 'loaded'));
+    };
+    // Two taps only when Load replaces a running model.
+    const load = () => { if (selectDisabled) return; replaces ? this.twoTap('load', doLoad) : doLoad(); };
+
+    const labels = { 'llama': 'llama router', 'comfyui@5070': 'ComfyUI 5070', 'comfyui@2070': 'ComfyUI 2070', 'chatterbox': 'Chatterbox TTS' };
+    const services = Object.keys(labels).map((id, i) => {
+      const st = S.svc[id], key = 'svc:' + id, armed = S.armed === key;
+      let btn, look, act = () => {}, disabled = false;
+      if (st === 'active') {
+        btn = armed ? 'Confirm' : 'Stop'; look = armed ? redArmed : red;
+        act = () => this.twoTap(key, () => {
+          this.setSvc(id, 'deactivating');
+          this.later(1500, () => {
+            this.setSvc(id, 'inactive');
+            if (id === 'llama') this.setState({ models: this.state.models.map(x => ({ ...x, state: 'unloaded' })) });
+          });
+        });
+      } else if (st === 'inactive') {
+        btn = 'Start'; look = cyan;
+        act = () => { this.setSvc(id, 'activating'); this.later(1500, () => this.setSvc(id, 'active')); };
+      } else { btn = st === 'activating' ? 'Starting…' : 'Stopping…'; look = muted; disabled = true; }
+      const dot = st === 'active' ? GREEN : (st === 'inactive' ? GREY : AMBER);
+      return {
+        label: labels[id], sep: i === 0 ? 'transparent' : '#14313b', dot, glow: glow(dot),
+        sub: st === 'active' ? 'RUNNING' : st === 'inactive' ? 'STOPPED' : st === 'activating' ? 'STARTING…' : 'STOPPING…',
+        btn, disabled, act, border: look.border, bg: look.bg, color: look.color
+      };
+    });
+
+    return {
+      ageText: 'SYNC ' + S.age + 's AGO',
+      machines, gpus, services, loadedRows, options, selected, selectDisabled, load,
+      pick: e => this.setState({ pick: e.target.value }),
+      noneLoaded: !active.length, noneText: llamaUp ? 'No model loaded.' : 'llama is stopped. Start it under Services.',
+      loadLabel: loadArmed ? 'Confirm' : 'Load', loadBorder: lk.border, loadBg: lk.bg, loadColor: lk.color,
+      aiOff: S.bs === 'off' || S.bs === 'booting' || S.bs === 'stopping',
+      aiNotReady: S.bs === 'notready',
+      aiReady: S.bs === 'on'
+    };
+  }
+}
+</script>
+</body>
+</html>
