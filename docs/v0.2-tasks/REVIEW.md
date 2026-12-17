@@ -44,4 +44,4 @@ Findings and what happened to them:
 
 ## Design changes needed (change procedure)
 
-See the CHANGED entry dated 2026-12-17 (second) in `docs/v0.2-design.md` once approved: router 404 on load, cache ownership in app.py, wrapper JSON shape and dev endpoint path, CHECKING while lab is unknown, model label, action error line, 75 s action timeout.
+Applied as the second CHANGED entry dated 2026-12-17 in `docs/v0.2-design.md` (approved by Daniel): router 404 on load, cache ownership in app.py, wrapper JSON shape and dev endpoint path, CHECKING while lab is unknown, model label, action error line, 75 s action timeout.
