@@ -180,6 +180,9 @@ body {
 .foot .commit { font-family: var(--mono); }
 .foot .stale { color: var(--red-text); margin-top: 4px; letter-spacing: 0.04em; }
 
+/* No GPUs reported: drop the empty wrapper so it adds no gap. */
+.ai-gpus:empty { display: none; }
+
 /* Desktop (1920×1080, 2560×1440): machines on the left, AI core on the right in a grid.
    Below 1100px nothing here applies, so the phone layout above is unchanged. */
 @media (min-width: 1100px) {
@@ -199,7 +202,7 @@ body {
 
   .ai-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 8px 20px; }
   .ai-gpus { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-  .ai-gpus:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+  .ai-gpus > :only-child { grid-column: 1 / -1; }
 }
 
 /* Same layout, scaled up on big screens so text and buttons aren't tiny. */
