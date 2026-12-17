@@ -79,27 +79,49 @@ Checks: from the Pi, `curl -s -m3 http://192.168.0.194:5101/api/lab/health` answ
 
 ## 3. Pi: Caddy (sudo)
 
-Do both sites now. Until the prod lab runs (Part B), the prod site answers `/api/lab/*` with 502, which the panel shows as LAB UNREACHABLE; the prod frontend has no AI panel before the merge anyway. In the Pi's Caddyfile (usually `/etc/caddy/Caddyfile`), add a `handle` block at the top of each site, before the existing `/api` handling:
+Do both sites now. Until the prod lab runs (Part B), the prod site answers `/api/lab/*` with 502, which the panel shows as LAB UNREACHABLE; the prod frontend has no AI panel before the merge anyway. Each site gets `handle /api/lab/* { reverse_proxy 192.168.0.194:<5100 prod | 5101 staging> }` as its first block (more specific than any `/api/*` handling, so it wins).
 
-```
-dashboard.dakrist.dev {
-	handle /api/lab/* {
-		reverse_proxy 192.168.0.194:5100
-	}
-	# ... existing lines unchanged
-}
-
-test.dashboard.dakrist.dev {
-	handle /api/lab/* {
-		reverse_proxy 192.168.0.194:5101
-	}
-	# ... existing lines unchanged
-}
-```
+Run on the Pi. It makes a backup, inserts the two `handle` blocks right after each site's opening line (only if they aren't there yet), shows the change, validates, and reloads only if validation passes; otherwise it restores the backup.
 
 ```bash
-sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy
+sudo bash -e <<'SETUP'
+F=/etc/caddy/Caddyfile
+BAK=$F.bak-$(date +%Y%m%d-%H%M%S)
+cp -p "$F" "$BAK"
+python3 - "$F" <<'PY'
+import sys
+path = sys.argv[1]
+lines = open(path).read().split("\n")
+sites = {"dashboard.dakrist.dev": 5100, "test.dashboard.dakrist.dev": 5101}
+text = "\n".join(lines)
+if "/api/lab/*" in text:
+    print("Caddyfile already has /api/lab/*: nothing changed")
+    sys.exit(0)
+out, found = [], {}
+for line in lines:
+    out.append(line)
+    s = line.strip()
+    for site, port in sites.items():
+        # top-level site line like "dashboard.dakrist.dev {" (also "https://...")
+        if not line[:1].isspace() and s.endswith("{") and s[:-1].strip().split("://")[-1] == site:
+            found[site] = found.get(site, 0) + 1
+            out += ["\thandle /api/lab/* {", f"\t\treverse_proxy 192.168.0.194:{port}", "\t}"]
+bad = [s for s in sites if found.get(s) != 1]
+if bad:
+    sys.exit(f"stopped, nothing changed: site line not found exactly once for {bad}")
+open(path, "w").write("\n".join(out))
+print("inserted /api/lab/* into both sites")
+PY
+diff -u "$BAK" "$F" || true
+if caddy validate --config "$F" --adapter caddyfile; then
+  systemctl reload caddy && echo "Caddy reloaded. Backup: $BAK"
+else
+  cp -p "$BAK" "$F" && echo "validate failed: restored $BAK, Caddy not reloaded" && exit 1
+fi
+SETUP
 ```
+
+Roll back: `sudo cp -p /etc/caddy/Caddyfile.bak-<time> /etc/caddy/Caddyfile && sudo systemctl reload caddy` (the block prints the backup name).
 
 ## 4. Check staging (no sudo)
 
