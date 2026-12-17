@@ -1,7 +1,7 @@
 """GPUs and whitelisted units on battlestation (design Artifact 2).
 
-CUDA index -> GPU: from battlestation facts (2026-12-17). Confirm with
-`llama-server --list-devices` (CUDA order, not nvidia-smi's PCI order) before prod.
+CUDA index -> GPU confirmed with `llama-server --list-devices` on battlestation, 2026-12-17
+(CUDA0 = RTX 5070, CUDA1 = RTX 2070 SUPER).
 """
 
 GPUS = [

@@ -84,7 +84,7 @@ sudo -u lab -H ssh-keygen -lf /home/lab/.ssh/known_hosts_battlestation   # compa
 cat /home/lab/.ssh/id_ed25519.pub   # this goes into battlestation's authorized_keys
 ```
 
-The fingerprint must equal battlestation's own (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on battlestation). If it differs, delete the file and stop: something else answered on 192.168.0.168.
+The fingerprint must equal battlestation's own: `SHA256:u5B77iWiGDeU0ptwNjTcfH3SPv2F2mgNex5hSdMp8tw` (ED25519, read on battlestation 2026-12-17 with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`). If it differs, delete the file and stop: something else answered on 192.168.0.168.
 
 ## 5. Battlestation (no sudo) and (sudo)
 
