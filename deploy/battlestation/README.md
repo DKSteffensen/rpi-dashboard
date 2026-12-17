@@ -6,7 +6,7 @@ Design: `docs/v0.2-design.md`, Artifact 2 "Wrapper on battlestation".
 
 ## Status (2026-12-17)
 
-Done by Claude over Remote Control: step 1 (wrapper), step 5 (`--no-models-autoload`), step 6 (GPU order), step 7 (linger). sshd runs (step 4). **What is left is in `deploy/lab/README.md` Part B, steps 6 and 7, in run order with copy-paste blocks.** The steps below stay as the reference for a reinstall.
+Done by Claude over Remote Control: step 1 (wrapper), step 5 (`--no-models-autoload`), step 6 (GPU order), step 7 (linger). sshd runs (step 4). **What is left is in `deploy/lab/README.md` Part B, steps 5 and 7, in run order with copy-paste blocks.** The steps below stay as the reference for a reinstall.
 
 ## Steps
 

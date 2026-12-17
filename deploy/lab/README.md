@@ -143,7 +143,20 @@ Then open https://test.dashboard.dakrist.dev on the phone: the AI CORE section s
 
 Run in this order. Each block is one paste; the end of each says what to send back.
 
-## 5. CT 194, as root: prod lab + SSH key (sudo)
+## 5. Battlestation: firewall and sshd check (sudo)
+
+First, because CT 194 needs SSH to battlestation in the next step. These lines work in fish too.
+
+```bash
+sudo ufw allow from 192.168.0.194 to any port 22 proto tcp
+sudo ufw allow from 192.168.0.194 to any port 8001 proto tcp
+sudo ufw status | grep 192.168.0.194
+sudo sshd -T | grep -iE '^(acceptenv|permituserenvironment)'
+```
+
+Expected: two `ALLOW` lines for 22 and 8001 from 192.168.0.194, then `permituserenvironment no` (and at most an `acceptenv LANG LC_*` line). **Send the output back.**
+
+## 6. CT 194, as root: prod lab + SSH key (sudo)
 
 Creates user `lab`, clones `main`, installs the venv, units and sudoers rule, makes the SSH key and pins battlestation's host key. Safe to re-run.
 
@@ -174,9 +187,9 @@ SETUP
 
 Expected: `HOST KEY OK`, then one line starting `ssh-ed25519 AAAA` and ending `lab@dashboard`. **Send that line back** (it's a public key, safe to share).
 
-## 6. Battlestation: authorize the key (no sudo)
+## 7. Battlestation: authorize the key (no sudo)
 
-Claude can do this one over Remote Control once you send the key. To do it yourself: open a terminal as `dakrist`, type `bash` first (these lines are bash, your shell is fish), put the line from step 5 between the quotes on the first line, and paste:
+Claude can do this one over Remote Control once you send the key. To do it yourself: open a terminal as `dakrist`, type `bash` first (these lines are bash, your shell is fish), put the line from step 6 between the quotes on the first line, and paste:
 
 ```bash
 KEY='ssh-ed25519 AAAA... lab@dashboard'
@@ -187,17 +200,6 @@ exit
 ```
 
 Expected: the last line shows `restrict,from="192.168.0.194",command="/home/dakrist/.local/bin/ai-wrapper" ssh-ed25519 AAAA... lab@dashboard`. The file already holds another key: this only appends (after a backup), and does nothing if the key is already there.
-
-## 7. Battlestation: firewall and sshd check (sudo)
-
-```bash
-sudo ufw allow from 192.168.0.194 to any port 22 proto tcp
-sudo ufw allow from 192.168.0.194 to any port 8001 proto tcp
-sudo ufw status | grep 192.168.0.194
-sudo sshd -T | grep -iE '^(acceptenv|permituserenvironment)'
-```
-
-Expected: two `ALLOW` lines for 22 and 8001 from 192.168.0.194, then `permituserenvironment no` (and at most an `acceptenv LANG LC_*` line). **Send the output back.**
 
 ## 8. CT 194, as root: start prod and test (sudo)
 
