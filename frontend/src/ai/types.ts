@@ -28,6 +28,7 @@ export interface Model {
   id: string; // router id
   gpus: GpuKey[];
   state: "loaded" | "loading" | "sleeping" | "unloaded" | "failed" | "unknown";
+  ctx: number | null; // context tokens per request (--ctx-size / --parallel); null = unknown
 }
 export type ActionResult =
   | { ok: true }

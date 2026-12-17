@@ -35,9 +35,17 @@ export function runningModels(models: Model[] | null): Model[] {
   return (models ?? []).filter((m) => RUNNING.has(m.state));
 }
 
+/** 16384 -> "16k", 65536 -> "64k"; null/undefined/0 -> "" (nothing to show). */
+export function ctxLabel(ctx: number | null | undefined): string {
+  if (!ctx || ctx <= 0) return "";
+  const k = Math.round(ctx / 1024);
+  return k >= 1 ? `${k}k` : String(ctx);
+}
+
 export function modelLabel(model: Model): string {
   const where = model.gpus.length === 0 ? "CPU" : model.gpus.length === 1 ? model.gpus[0] : "both GPUs";
-  return `${model.id} · ${where}`;
+  const ctx = ctxLabel(model.ctx);
+  return ctx ? `${model.id} · ${ctx} · ${where}` : `${model.id} · ${where}`;
 }
 
 export function needsTwoTaps(action: TwoTapAction, models: Model[] | null): boolean {
