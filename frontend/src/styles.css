@@ -90,6 +90,7 @@ body {
 .machine-name { font-family: var(--head); font-weight: 600; font-size: 15px; letter-spacing: 0.04em; }
 .machine-state { font-size: 11px; letter-spacing: 0.08em; color: var(--muted); }
 .machine-state.green { color: var(--green); }
+.machine-state.amber { color: var(--amber); }
 
 /* Rows (models, services) */
 .row { display: flex; align-items: center; gap: 8px; }

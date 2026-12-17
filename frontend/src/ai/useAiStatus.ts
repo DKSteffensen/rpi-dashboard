@@ -62,9 +62,12 @@ export function useAiStatus() {
     [],
   );
 
+  /** Show a failed-action line under a card without a tap (e.g. a wait that ran out). */
+  const fail = useCallback((card: string, text: string) => setError({ card, text }), []);
+
   const armedId = arm !== null && Date.now() < arm.until ? arm.id : null;
 
-  return { lab, receive, armedId, pending, error, tap };
+  return { lab, receive, armedId, pending, error, tap, fail };
 }
 
 export type AiControls = ReturnType<typeof useAiStatus>;
