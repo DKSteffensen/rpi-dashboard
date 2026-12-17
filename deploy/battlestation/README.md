@@ -6,7 +6,7 @@ Design: `docs/v0.2-design.md`, Artifact 2 "Wrapper on battlestation".
 
 ## Status (2026-12-17)
 
-Done by Claude over Remote Control: step 1 (wrapper), step 5 (`--no-models-autoload`), step 6 (GPU order), step 7 (linger). sshd runs (step 4). **What is left is in `deploy/lab/README.md` Part B, steps 5 and 7, in run order with copy-paste blocks.** The steps below stay as the reference for a reinstall.
+Done by Claude over Remote Control: step 1 (wrapper), step 5 (`--models-max 1`; `--no-models-autoload` was dropped 2026-12-17), step 6 (GPU order), step 7 (linger). sshd runs (step 4). **What is left is in `deploy/lab/README.md` Part B, steps 5 and 7, in run order with copy-paste blocks.** The steps below stay as the reference for a reinstall.
 
 ## Steps
 
@@ -26,7 +26,7 @@ Done by Claude over Remote Control: step 1 (wrapper), step 5 (`--no-models-autol
    `restrict` turns off port forwarding, PTY and agent forwarding, `from=` accepts the key only from CT 194, and `command=` means the key can run nothing but the wrapper.
 3. **(sudo)** Check what sshd lets clients pass: `sudo sshd -T | grep -iE 'acceptenv|permituserenvironment'`. Expected: no `acceptenv` beyond the usual `LANG LC_*`, and `permituserenvironment no`. (The wrapper also ignores its `WRAPPER_*` test variables whenever it runs under sshd.)
 4. **(sudo)** sshd must be running and enabled: `systemctl is-active sshd`; if not, `sudo systemctl enable --now sshd`.
-5. **(no sudo)** `llama.service` (user unit) gets `--no-models-autoload` next to `--models-max 1` in `ExecStart`, then `systemctl --user daemon-reload && systemctl --user restart llama`. With it, a request from Open WebUI no longer loads a model on its own: the panel decides what runs.
+5. **(no sudo)** `llama.service` (user unit) runs with `--models-max 1` in `ExecStart` and **without** `--no-models-autoload` (dropped 2026-12-17, see the design changelog): a request from Open WebUI or opencode loads a model on its own, and the panel is just the other way to load. To get the panel as the only loader again, add `--no-models-autoload` next to `--models-max 1`, then `systemctl --user daemon-reload && systemctl --user restart llama`. `llama` is not enabled at boot; the panel starts it.
 6. **(no sudo)** GPU order: `~/AI/llama.cpp/build/bin/llama-server --list-devices` must list `CUDA0` as the RTX 5070 and `CUDA1` as the RTX 2070 SUPER, matching `cuda` in `lab/ai/config.py`. If it is the other way round, swap the two `cuda` values there (the model labels depend on it).
 7. **(no sudo)** Linger: `loginctl show-user dakrist -p Linger` must say `Linger=yes` (it did on 2026-12-17). If not: `loginctl enable-linger dakrist`.
 8. **(sudo)** Firewall: if UFW is active (`systemctl is-active ufw`), allow CT 194:
