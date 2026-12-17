@@ -39,15 +39,11 @@ SETUP
 
 The repo is public, so the clones need no Git credentials (the same as the existing user `dashboard`).
 
-## 2. Proxmox firewall on the Proxmox host (sudo)
+## 2. Proxmox firewall (not active today; no step for staging)
 
-CT 194's firewall must let only the Pi's LAN IP reach 5100 and 5101. Find the Pi's LAN IP on the Pi with `hostname -I` (the first address). Look at the current rules with `cat /etc/pve/firewall/194.fw`: if the rule that lets the Pi reach 5000 already covers every port, nothing to do. Otherwise add one line under `[RULES]` (or in the GUI: CT 194 → Firewall → Add, direction in, action ACCEPT, source the Pi's IP, protocol tcp, dest. port `5100:5101`):
+Checked 2026-12-17: `/etc/pve/firewall/194.fw` doesn't exist on p53, so CT 194 has no Proxmox firewall and every LAN device can reach 5000, 5100 and 5101. Don't create that file as a quick fix: a `.fw` file with `enable: 1` switches the CT firewall on with an input policy of DROP, which also blocks SSH and the existing staging app on 5000 unless they get rules too, and CT rules only take effect while the datacenter firewall is on.
 
-```
-IN ACCEPT -source <PI_LAN_IP> -p tcp -dport 5100:5101 -log nolog
-```
-
-The change applies within a few seconds (`pve-firewall status` shows it is running).
+Staging (5101) is mock only, so nothing is needed for it. Before the prod lab (5100) runs, decide whether to turn the firewall on; if yes, the Pi's LAN IP is `192.168.0.165` and CT 194 needs rules for at least 5000 and 5100:5101 from the Pi and 22 from wherever you administer it. `pct enter 194` on the host keeps working whatever the CT firewall does.
 
 ## 3. Production lab on CT 194, after the merge to main (sudo)
 
