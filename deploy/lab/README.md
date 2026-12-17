@@ -81,7 +81,7 @@ Checks: from the Pi, `curl -s -m3 http://192.168.0.194:5101/api/lab/health` answ
 
 Do both sites now. Until the prod lab runs (Part B), the prod site answers `/api/lab/*` with 502, which the panel shows as LAB UNREACHABLE; the prod frontend has no AI panel before the merge anyway. Each site gets `handle /api/lab/* { reverse_proxy 192.168.0.194:<5100 prod | 5101 staging> }` as its first block (more specific than any `/api/*` handling, so it wins).
 
-Run on the Pi. It makes a backup, inserts the two `handle` blocks right after each site's opening line (only if they aren't there yet), shows the change, validates, and reloads only if validation passes; otherwise it restores the backup.
+Run on the Pi. It makes a backup, inserts the two `handle` blocks right after each site's opening line (only if they aren't there yet), shows the change, checks the syntax with `caddy adapt`, and reloads; if either fails it restores the backup.
 
 ```bash
 sudo bash -e <<'SETUP'
@@ -113,10 +113,14 @@ open(path, "w").write("\n".join(out))
 print("inserted /api/lab/* into both sites")
 PY
 diff -u "$BAK" "$F" || true
-if caddy validate --config "$F" --adapter caddyfile; then
-  systemctl reload caddy && echo "Caddy reloaded. Backup: $BAK"
+# `caddy validate` can't be used here: it provisions TLS and needs the Cloudflare token,
+# which only the caddy service's environment has. `caddy adapt` checks the syntax only;
+# the reload then fails safely (the running config stays) if anything else is wrong.
+if caddy adapt --config "$F" --adapter caddyfile >/dev/null && systemctl reload caddy; then
+  echo "Caddy reloaded. Backup: $BAK"
 else
-  cp -p "$BAK" "$F" && echo "validate failed: restored $BAK, Caddy not reloaded" && exit 1
+  cp -p "$BAK" "$F" && systemctl reload caddy || true
+  echo "failed: restored $BAK"; exit 1
 fi
 SETUP
 ```
