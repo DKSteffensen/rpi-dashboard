@@ -179,3 +179,33 @@ body {
 .foot { font-size: 10px; letter-spacing: 0.14em; color: var(--dim); text-align: center; }
 .foot .commit { font-family: var(--mono); }
 .foot .stale { color: var(--red-text); margin-top: 4px; letter-spacing: 0.04em; }
+
+/* Desktop (1920×1080, 2560×1440): machines on the left, AI core on the right in a grid.
+   Below 1100px nothing here applies, so the phone layout above is unchanged. */
+@media (min-width: 1100px) {
+  .page {
+    max-width: 1360px;
+    padding: 28px 32px 32px;
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr);
+    grid-template-areas: "top top" "machines ai" "foot foot";
+    align-items: start;
+    gap: 24px 28px;
+  }
+  .top { grid-area: top; }
+  .machines { grid-area: machines; }
+  .ai { grid-area: ai; }
+  .foot { grid-area: foot; }
+
+  .ai-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 8px 20px; }
+  .ai-gpus { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .ai-gpus:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Same layout, scaled up on big screens so text and buttons aren't tiny. */
+@media (min-width: 1600px) {
+  .page { zoom: 1.15; }
+}
+@media (min-width: 2200px) {
+  .page { zoom: 1.4; }
+}

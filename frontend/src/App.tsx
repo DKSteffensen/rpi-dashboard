@@ -32,7 +32,7 @@ export default function App() {
           {sync}
         </span>
       </header>
-      <section className="section">
+      <section className="section machines">
         <h2 className="section-title">[ MACHINES ]</h2>
         {status === null ? (
           <p className="placeholder">Loading machines…</p>
