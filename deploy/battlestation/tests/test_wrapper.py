@@ -36,6 +36,11 @@ STUB = textwrap.dedent('''\
             print(cfg.get("apps", ""))
         sys.exit(0)
     # systemctl
+    if "--value" in sys.argv:
+        if cfg.get("gui_fail"):
+            sys.exit(1)
+        print(cfg.get("gui", "active"))
+        sys.exit(0)
     if cfg.get("systemctl_fail") and ("start" in sys.argv or "stop" in sys.argv):
         print("Job failed: boom", file=sys.stderr)
         sys.exit(1)
@@ -115,7 +120,7 @@ class Wrapper(unittest.TestCase):
                                            {"pid": 200, "used_mib": 3555, "unit": None}])
         self.assertEqual(out["gpus"][1]["processes"], [{"pid": 300, "used_mib": 9, "unit": None},
                                                       {"pid": 400, "used_mib": 12, "unit": None}])
-        systemctl = [c for c in self.calls() if c["name"] == "systemctl"]
+        systemctl = [c for c in self.calls() if c["name"] == "systemctl" and "--user" in c["argv"]]
         self.assertEqual(len(systemctl), 1)  # all four units in one call
         self.assertEqual(systemctl[0]["argv"], ["--user", "show", "-p", "Id", "-p", "ActiveState",
                                                 "llama.service", "comfyui@5070.service",
