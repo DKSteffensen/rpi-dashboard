@@ -1,6 +1,9 @@
 """Assemble an AiStatus from the wrapper's raw status and the router's models. Pure: no I/O."""
 
 UNIT_STATES = ("active", "inactive", "activating", "deactivating", "failed")
+# display-manager.service ActiveState -> GuiState (v0.3 design Artifact 1); anything else is "unknown".
+GUI_STATES = {"active": "on", "reloading": "on", "inactive": "off", "activating": "starting",
+              "deactivating": "stopping", "failed": "failed"}
 
 
 def build_status(wrapper_raw, models, config, checked_at):
@@ -12,6 +15,7 @@ def build_status(wrapper_raw, models, config, checked_at):
             "gpus": [],
             "services": [_service(u, "unknown") for u in config.UNITS],
             "models": None,
+            "gui": "unknown",
         }
 
     raw_units = wrapper_raw.get("units") or {}
@@ -44,7 +48,10 @@ def build_status(wrapper_raw, models, config, checked_at):
             "other_mib": other,
         })
 
-    return {"reachable": True, "checked_at": checked_at, "gpus": gpus, "services": services, "models": models}
+    gui = wrapper_raw.get("gui")
+    gui = GUI_STATES.get(gui, "unknown") if isinstance(gui, str) else "unknown"
+    return {"reachable": True, "checked_at": checked_at, "gpus": gpus, "services": services, "models": models,
+            "gui": gui}
 
 
 def _service(unit, state):

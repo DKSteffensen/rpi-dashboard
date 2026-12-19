@@ -189,6 +189,14 @@ def model_action(verb):
     return _run(verb, getattr(router, verb), model)
 
 
+@app.post("/api/lab/gui/<verb:re:start|stop>")
+def gui_action(verb):
+    """Start or stop battlestation's desktop (v0.3)."""
+    if not get_status()["reachable"]:
+        return _json(503, {"ok": False, "error": "not_ready"})
+    return _run("gui", wrapper.gui, verb)
+
+
 @app.post("/api/lab/dev/mock")
 def dev_mock():
     if ENV == "prod":

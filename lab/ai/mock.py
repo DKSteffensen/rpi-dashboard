@@ -11,7 +11,7 @@ from ai import config
 
 START_SECONDS = 1.5
 LOAD_SECONDS = 2.5
-SCENARIOS = ("default", "gaming", "not_ready")
+SCENARIOS = ("default", "gaming", "not_ready", "headless")
 ERRORS = ("not_ready", "unknown_unit", "unknown_model", "llama_not_running", "already_running", "busy", "failed")
 
 # Model id -> VRAM in MiB per GPU key. Ids look like the router's presets.
@@ -43,6 +43,8 @@ def reset(scenario):
         _s["units"] = {u["id"]: ["inactive", None, None] for u in config.UNITS}
         # model id -> [state, deadline]
         _s["models"] = {m: ["unloaded", None] for m in MODELS}
+        # display-manager.service: [state, target, deadline], like a unit
+        _s["gui"] = ["inactive" if scenario == "headless" else "active", None, None]
         if scenario != "gaming":
             _s["units"]["llama"][0] = "active"
             _s["units"]["comfyui@5070"][0] = "active"
@@ -57,7 +59,7 @@ def force_error(code):
 
 
 def _apply(now):
-    for u in _s["units"].values():
+    for u in [*_s["units"].values(), _s["gui"]]:
         if u[2] is not None and now >= u[2]:
             u[0], u[1], u[2] = u[1], None, None
     if _s["units"]["llama"][0] != "active":
@@ -99,7 +101,8 @@ def status():
                 procs[gpu].append({"pid": pid, "used_mib": UNIT_MIB[unit], "unit": unit})
             pid += 1
         first = config.GPUS[0]["key"]
-        procs[first].append({"pid": 900, "used_mib": DESKTOP_MIB, "unit": None})
+        if _s["gui"][0] in ("active", "deactivating"):
+            procs[first].append({"pid": 900, "used_mib": DESKTOP_MIB, "unit": None})
         if _s["gaming"]:
             procs[first].append({"pid": 901, "used_mib": GAME_MIB, "unit": None})
         totals = {"5070": 12227, "2070": 8192}
@@ -109,7 +112,7 @@ def status():
             used = min(total, sum(p["used_mib"] for p in procs[g["key"]]))
             gpus.append({"uuid": g["uuid"], "name": "NVIDIA GeForce " + g["name"],
                          "memory_used_mib": used, "memory_total_mib": total, "processes": procs[g["key"]]})
-        return {"gpus": gpus, "units": {u: v[0] for u, v in _s["units"].items()}}
+        return {"gpus": gpus, "units": {u: v[0] for u, v in _s["units"].items()}, "gui": _s["gui"][0]}
 
 
 def start(unit):
@@ -118,6 +121,27 @@ def start(unit):
 
 def stop(unit):
     return _unit_action(unit, "inactive", "deactivating")
+
+
+def gui(verb):
+    """Start or stop the mock desktop, like a unit action (v0.3)."""
+    if verb == "start":
+        return _transition(lambda: _s["gui"], "active", "activating")
+    if verb == "stop":
+        return _transition(lambda: _s["gui"], "inactive", "deactivating")
+    return {"ok": False, "error": "failed", "detail": "bad verb"}
+
+
+def _transition(get, target, between):
+    with _lock:
+        r = _gate()
+        if r:
+            return r
+        u = get()
+        if u[0] == target or u[1] == target:
+            return {"ok": True}
+        u[0], u[1], u[2] = between, target, time.monotonic() + START_SECONDS
+        return {"ok": True}
 
 
 def _unit_action(unit, target, between):
