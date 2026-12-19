@@ -18,7 +18,7 @@ Not for the implementer. Records Claude's technical decisions on the contracts a
 
 ## Independent review
 
-Fresh subagent with no access to this conversation, three perspectives (technical skeptic, quality gatekeeper, devil's advocate), read-only against the repo. It found no contract that changes a data type, API path or rule of the frozen design.
+Full report, verbatim: `REVIEWER-REPORT.md`. Fresh subagent with no access to this conversation, three perspectives (technical skeptic, quality gatekeeper, devil's advocate), read-only against the repo. It found no contract that changes a data type, API path or rule of the frozen design.
 
 | # | Finding | Severity | Outcome |
 |---|---|---|---|
