@@ -8,9 +8,13 @@ Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committe
 
 v0.2 (AI panel) is built: `lab/` is a second Bottle app for CT 194 (`/api/lab/*`, mock unless `DASHBOARD_ENV=prod`), `deploy/battlestation/ai-wrapper` is the forced-command wrapper, and the frontend's single timer polls both the Pi and the lab; the UI is English with the HUD look. Lab units: `deploy/systemd/lab*.{service,timer}`; manual setup in `deploy/lab/README.md` and `deploy/battlestation/README.md`. Update this section when things change.
 
-## Next: backend on CT 194 (decided 2026-12-16, not built yet)
+## Next: v0.3 headless boot + GUI buttons (design locked 2026-12-19, being built)
 
-Scope, milestones (v0.2 AI panel basis → v0.3 AI rules and "Free GPU" → v0.4 headless boot → v0.5 laptop and P53 containers → v0.6 Beszel) and the reasons behind these decisions live in the plan doc "Dashboard – samlet overblik og brainstorm" (https://claude.ai/artifact/PJkBwGSEq2TTvGLDPoiicw). Don't build a milestone until its design is locked there.
+Build v0.3 against `docs/v0.3-design.md` (frozen, extends `docs/v0.2-design.md`) and the task contracts in `docs/v0.3-tasks/`. Milestone order changed 2026-12-19: v0.3 headless boot, v0.4 AI rules and "Free GPU". The section below is the v0.2 background and still holds.
+
+## Background: backend on CT 194 (decided 2026-12-16)
+
+Scope, milestones (v0.2 AI panel basis → v0.3 headless boot → v0.4 AI rules and "Free GPU" → v0.5 laptop and P53 containers → v0.6 Beszel) and the reasons behind these decisions live in the plan doc "Dashboard – samlet overblik og brainstorm" (https://claude.ai/artifact/PJkBwGSEq2TTvGLDPoiicw). Don't build a milestone until its design is locked there.
 
 v0.2 is locked (2026-12-16): build it against `docs/v0.2-design.md` (data model, modules and API, core logic, conventions). That file wins over this section where they differ, and it is frozen: if a task can't be done against it, stop and report.
 
