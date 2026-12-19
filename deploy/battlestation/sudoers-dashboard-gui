@@ -1,0 +1,1 @@
+dakrist ALL=(root) NOPASSWD: /usr/local/sbin/dashboard-gui start, /usr/local/sbin/dashboard-gui stop

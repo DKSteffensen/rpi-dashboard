@@ -8,7 +8,99 @@ Design: `docs/v0.2-design.md`, Artifact 2 "Wrapper on battlestation".
 
 Done by Claude over Remote Control: step 1 (wrapper), step 5 (`--models-max 1`; `--no-models-autoload` was dropped 2026-12-17), step 6 (GPU order), step 7 (linger). sshd runs (step 4). **What is left is in `deploy/lab/README.md` Part B, steps 5 and 7, in run order with copy-paste blocks.** The steps below stay as the reference for a reinstall.
 
-## Steps
+## v0.3: headless boot and GUI buttons
+
+Design: `docs/v0.3-design.md`, Artifact 2 "Battlestation". These files make a power-on from the dashboard's **Headless** button skip the desktop, and let the dashboard start and stop the desktop. Any failure gives the normal desktop boot. Install them **after the staging → main merge**, from a checkout of `main` on battlestation:
+
+```bash
+cd /mnt/Development/Projects/Web/rpi-dashboard && git checkout main && git pull --ff-only
+```
+
+### 1. Root files (sudo, Daniel)
+
+One paste. It backs up anything it would overwrite (nothing is expected), installs the six files, checks the sudoers file with `visudo -cf` before it goes into `/etc/sudoers.d` (stops if the check fails), and reloads systemd. Nothing starts or stops now: the units only run at the next boot.
+
+```bash
+sudo bash -e <<'SETUP'
+cd /mnt/Development/Projects/Web/rpi-dashboard/deploy/battlestation
+TS=$(date +%Y%m%d-%H%M%S)
+for f in /usr/local/lib/dashboard/boot-mode /usr/local/sbin/dashboard-gui \
+         /etc/systemd/system/dashboard-boot-mode.service /etc/systemd/system/dashboard-boot-done.service \
+         /etc/systemd/system/plasmalogin.service.d/dashboard-headless.conf /etc/sudoers.d/dashboard-gui; do
+  if [ -e "$f" ]; then cp -p "$f" "/root/$(basename "$f").bak-$TS"; echo "backup: /root/$(basename "$f").bak-$TS"; fi
+done
+install -d -o root -g root -m 755 /usr/local/lib/dashboard /etc/systemd/system/plasmalogin.service.d
+install -o root -g root -m 755 boot-mode /usr/local/lib/dashboard/boot-mode
+install -o root -g root -m 755 dashboard-gui /usr/local/sbin/dashboard-gui
+install -o root -g root -m 644 dashboard-boot-mode.service dashboard-boot-done.service /etc/systemd/system/
+install -o root -g root -m 644 plasmalogin-headless.conf /etc/systemd/system/plasmalogin.service.d/dashboard-headless.conf
+# sudoers ignores file names with a dot, so the .new file is inert until the check passes.
+install -o root -g root -m 440 sudoers-dashboard-gui /etc/sudoers.d/dashboard-gui.new
+if visudo -cf /etc/sudoers.d/dashboard-gui.new; then
+  mv /etc/sudoers.d/dashboard-gui.new /etc/sudoers.d/dashboard-gui
+else
+  rm -f /etc/sudoers.d/dashboard-gui.new; echo "visudo check FAILED: sudoers file not installed"; exit 1
+fi
+systemctl daemon-reload
+echo "--- design test 14: systemd-analyze verify (expect no lines about the dashboard units)"
+systemd-analyze verify dashboard-boot-mode.service dashboard-boot-done.service plasmalogin.service || true
+echo "--- drop-in (expect the three lines Wants=, After=, ConditionPathExists=)"
+systemctl cat plasmalogin.service | grep -A4 'dashboard-headless.conf'
+echo "--- installed OK"
+SETUP
+```
+
+Expected: `/etc/sudoers.d/dashboard-gui.new: parsed OK`, no `systemd-analyze` lines that name `dashboard-boot-*` or `dashboard-headless.conf` (lines about other units are older and not ours), the drop-in printed, and `installed OK` last.
+
+Then the sudo check, **as yourself, not root** (`sudo -k` first forgets a cached password, so the test is honest):
+
+```bash
+sudo -k
+sudo -n -l /usr/local/sbin/dashboard-gui start; echo "exit $?"
+setsid -w sudo -n -l /usr/local/sbin/dashboard-gui start </dev/null; echo "exit $?"
+```
+
+Expected, twice: `/usr/local/sbin/dashboard-gui start` and `exit 0`, with no password prompt. The second line runs without a terminal, like the wrapper under sshd.
+
+Send back: the output of both blocks.
+
+### 2. Wrapper (no sudo; Claude does this over Remote Control)
+
+```bash
+cp ~/.local/bin/ai-wrapper ~/.local/bin/ai-wrapper.bak-v02
+install -m 755 deploy/battlestation/ai-wrapper ~/.local/bin/ai-wrapper
+SSH_ORIGINAL_COMMAND=status ~/.local/bin/ai-wrapper | python3 -m json.tool | tail -3
+```
+
+Expected: the last lines show `"gui": "active"` while the desktop runs. Roll back: `cp ~/.local/bin/ai-wrapper.bak-v02 ~/.local/bin/ai-wrapper` (the lab then shows no GUI state, and the GUI buttons answer "wrapper has no gui command").
+
+### Uninstall / roll back (sudo)
+
+Every boot is a desktop boot again once the drop-in is gone:
+
+```bash
+sudo bash -e <<'UNDO'
+rm -f /etc/systemd/system/plasmalogin.service.d/dashboard-headless.conf
+rmdir /etc/systemd/system/plasmalogin.service.d 2>/dev/null || true
+rm -f /etc/systemd/system/dashboard-boot-mode.service /etc/systemd/system/dashboard-boot-done.service
+systemctl daemon-reload
+rm -f /etc/sudoers.d/dashboard-gui /usr/local/sbin/dashboard-gui /usr/local/lib/dashboard/boot-mode
+rm -f /run/dashboard-headless
+echo "removed: next boot is a normal desktop boot"
+UNDO
+```
+
+### If a headless boot leaves you without a desktop
+
+The screen stays black on tty1 (the display manager owns it, even when it was skipped). Press Ctrl+Alt+F3, log in, and run `gui-on` or `sudo dashboard-gui start`. Or SSH in and run the same. Or from the dashboard: Shut down, then Power on (the normal button boots to the desktop).
+
+### Notes
+
+- `boot-mode --dry-run` (as root: `sudo /usr/local/lib/dashboard/boot-mode --dry-run`) asks the Pi and prints what it would decide, without touching the marker. It still uses up a pending headless flag on the Pi.
+- The journal line of every boot: `journalctl -b -u dashboard-boot-mode` shows `boot-mode: headless` or `boot-mode: desktop (<reason>)`.
+
+## v0.2 steps
+
 
 1. **(no sudo)** Install the wrapper:
    ```bash

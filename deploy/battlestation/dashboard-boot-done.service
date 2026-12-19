@@ -1,0 +1,9 @@
+# /etc/systemd/system/dashboard-boot-done.service
+[Unit]
+Description=Dashboard: clear the headless-boot marker
+After=plasmalogin.service
+IgnoreOnIsolate=yes
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/rm -f /run/dashboard-headless
