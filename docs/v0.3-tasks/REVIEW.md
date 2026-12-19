@@ -49,4 +49,4 @@ Design test 14 (`systemd-analyze verify`) stays an install-time check; T2's READ
 
 ## Design changes (change procedure)
 
-Two CHANGED lines dated 2026-12-19, approval by Daniel pending: `docs/v0.3-design.md` (sudo check in Deploy step 1) and `docs/v0.2-design.md` (the three v0.2 test assertions v0.3 extends). Nothing else in either design changed.
+Two CHANGED lines dated 2026-12-19, approved by Daniel: `docs/v0.3-design.md` (sudo check in Deploy step 1) and `docs/v0.2-design.md` (the three v0.2 test assertions v0.3 extends). Nothing else in either design changed.
