@@ -22,8 +22,8 @@ STAGING = "test.dashboard.dakrist.dev"
 # Caddy's default directive order (https://caddyserver.com/docs/caddyfile/directives#directive-order).
 HANDLER_ORDER = [
     "tracing", "map", "vars", "fs", "root", "log_append", "skip_log", "log_skip", "log_name", "header",
-    "copy_response_headers", "request_body", "redir", "try_files", "uri", "rewrite", "request_header",
-    "encode", "push", "intercept", "templates", "invoke", "handle", "handle_path", "route", "abort",
+    "copy_response_headers", "request_body", "redir", "method", "rewrite", "uri", "try_files", "basic_auth",
+    "forward_auth", "request_header", "encode", "push", "intercept", "templates", "invoke", "handle", "handle_path", "route", "abort",
     "error", "copy_response", "respond", "metrics", "reverse_proxy", "php_fastcgi", "file_server",
     "acme_server",
 ]
@@ -180,7 +180,8 @@ def rewrite(text):
             raise Refuse(f"has a snippet {address}; not handled")
         if "," in address or len(address.split()) != 1:
             raise Refuse(f"site with more than one address: {address}")
-        address = address.split("://")[-1]
+        if "://" in address:
+            raise Refuse(f"site address with a scheme: {address}; not handled")
         if address not in (PROD, STAGING):
             raise Refuse(f"unexpected site: {address}")
         depth, j = 1, i + 1

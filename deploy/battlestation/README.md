@@ -10,11 +10,16 @@ Done by Claude over Remote Control: step 1 (wrapper), step 5 (`--models-max 1`; 
 
 ## v0.3: headless boot and GUI buttons
 
-Design: `docs/v0.3-design.md`, Artifact 2 "Battlestation". These files make a power-on from the dashboard's **Headless** button skip the desktop, and let the dashboard start and stop the desktop. Any failure gives the normal desktop boot. Install them **after the staging → main merge**, from a checkout of `main` on battlestation:
+Design: `docs/v0.3-design.md`, Artifact 2 "Battlestation". These files make a power-on from the dashboard's **Headless** button skip the desktop, and let the dashboard start and stop the desktop. Any failure gives the normal desktop boot. Install them **after the staging → main merge**, from a throwaway copy of `main` (your dev checkout stays on its branch).
+
+**Every block below is bash, and your shell is fish: open a terminal and type `bash` first.**
 
 ```bash
-cd /mnt/Development/Projects/Web/rpi-dashboard && git checkout main && git pull --ff-only
+git -C /mnt/Development/Projects/Web/rpi-dashboard fetch origin main
+git -C /mnt/Development/Projects/Web/rpi-dashboard worktree add --detach /tmp/rpi-main origin/main
 ```
+
+When you are done with this section: `git -C /mnt/Development/Projects/Web/rpi-dashboard worktree remove /tmp/rpi-main`.
 
 ### 1. Root files (sudo, Daniel)
 
@@ -22,7 +27,7 @@ One paste. It backs up anything it would overwrite (nothing is expected), instal
 
 ```bash
 sudo bash -e <<'SETUP'
-cd /mnt/Development/Projects/Web/rpi-dashboard/deploy/battlestation
+cd /tmp/rpi-main/deploy/battlestation
 TS=$(date +%Y%m%d-%H%M%S)
 for f in /usr/local/lib/dashboard/boot-mode /usr/local/sbin/dashboard-gui \
          /etc/systemd/system/dashboard-boot-mode.service /etc/systemd/system/dashboard-boot-done.service \
@@ -43,7 +48,7 @@ else
 fi
 systemctl daemon-reload
 echo "--- design test 14: systemd-analyze verify (expect no lines about the dashboard units)"
-systemd-analyze verify dashboard-boot-mode.service dashboard-boot-done.service plasmalogin.service || true
+systemd-analyze verify /etc/systemd/system/dashboard-boot-mode.service /etc/systemd/system/dashboard-boot-done.service plasmalogin.service || true
 echo "--- drop-in (expect the three lines Wants=, After=, ConditionPathExists=)"
 systemctl cat plasmalogin.service | grep -A4 'dashboard-headless.conf'
 echo "--- installed OK"
@@ -64,11 +69,13 @@ Expected, twice: `/usr/local/sbin/dashboard-gui start` and `exit 0`, with no pas
 
 Send back: the output of both blocks.
 
-### 2. Wrapper (no sudo; Claude does this over Remote Control)
+### 2. Wrapper (no sudo)
+
+Done by Claude on 2026-12-20, before the merge (the new wrapper only adds the `gui` key and the `gui` commands; the v0.2 lab ignores both). Repeat only for a reinstall:
 
 ```bash
 cp ~/.local/bin/ai-wrapper ~/.local/bin/ai-wrapper.bak-v02
-install -m 755 deploy/battlestation/ai-wrapper ~/.local/bin/ai-wrapper
+install -m 755 /tmp/rpi-main/deploy/battlestation/ai-wrapper ~/.local/bin/ai-wrapper
 SSH_ORIGINAL_COMMAND=status ~/.local/bin/ai-wrapper | python3 -m json.tool | tail -3
 ```
 

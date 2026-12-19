@@ -32,7 +32,7 @@ JSON=$(mktemp)
 trap 'rm -f "$NEW" "$JSON"' EXIT
 cp -p "$F" "$BAK"
 python3 "$G" "$F" "$NEW"
-diff -u "$F" "$NEW" || true
+diff -uw "$F" "$NEW" || true   # -w: the script re-indents with tabs; this shows only the real change
 caddy adapt --config "$NEW" --adapter caddyfile > "$JSON"
 python3 - "$JSON" <<'PY'
 import json, sys
@@ -74,7 +74,7 @@ Send back: the whole output.
 
 ## 3. Verify
 
-From **battlestation** over the LAN (no sudo). `--resolve` sends the request to the Pi's LAN IP instead of its Tailscale IP:
+From **battlestation** over the LAN (no sudo; **type `bash` first**, the block is bash and your shell is fish). `--resolve` sends the request to the Pi's LAN IP instead of its Tailscale IP:
 
 ```bash
 c() { curl -s -o /dev/null -w "%{http_code}  $*\n" --resolve dashboard.dakrist.dev:443:192.168.0.165 --resolve test.dashboard.dakrist.dev:443:192.168.0.165 "$@"; }
@@ -105,10 +105,10 @@ Send back: the codes.
 ## 4. Roll back
 
 ```bash
-sudo cp -p /etc/caddy/Caddyfile.bak-<time> /etc/caddy/Caddyfile && sudo systemctl restart caddy
+sudo cp -p /etc/caddy/Caddyfile.bak-<time> /etc/caddy/Caddyfile && sudo systemctl restart caddy && sleep 2 && systemctl is-active caddy
 ```
 
-`<time>` is in the backup name the install block printed.
+`<time>` is in the backup name the install block printed. Expected: `active`; then reload the page on the phone.
 
 ---
 
@@ -132,7 +132,7 @@ Send back: what you saw, and anything that looks off.
 After the merge the **Headless** button already shows, but until step 1 is done it does nothing special: battlestation boots to the desktop as always.
 
 1. **Battlestation, root (Daniel):** `deploy/battlestation/README.md`, section "v0.3", step 1 (root files, `visudo -cf`, `daemon-reload`, design test 14 `systemd-analyze verify`, the drop-in) and the sudo check right after it (`sudo -n -l ...` prints the script path and `exit 0`, also under `setsid -w`). Send back both outputs.
-2. **Battlestation, wrapper (Claude):** done before the PR, see the PR description (`SSH_ORIGINAL_COMMAND=status` shows `"gui": "active"`). Skip.
+2. **Battlestation, wrapper (Claude):** done on 2026-12-20, before the merge; the output is in `docs/v0.3-tasks/BUILD-REVIEW.md`. Skip. (If the card ever shows no desktop state while the lab panel works, the wrapper is the old one: `deploy/battlestation/README.md` v0.3 step 2.)
 3. **Pi, root (Daniel):** this README, steps 1 (precondition), 2 (install) and 3 (verify). Then on battlestation: `sudo /usr/local/lib/dashboard/boot-mode --dry-run` prints `boot-mode: desktop (answer desktop) [dry run]` (the Pi answered over the LAN path and had no flag). Send back the outputs.
 4. **End-to-end test (Daniel, phone):** Shut down battlestation; tap **Headless**; wait for `ONLINE · HEADLESS` (llama can be started and a model loaded; the 5070 shows no desktop VRAM); tap **Start GUI** and see `ONLINE · DESKTOP` (autologin, Moonlight works); **Stop GUI** (two taps) and see `ONLINE · HEADLESS` with llama still running; another time, Power on normally and see a normal desktop boot.
 5. **Sunshine check (Daniel, after the first headless boot):** on battlestation, `systemctl --user status sunshine --no-pager | head -5` and `journalctl --user -u sunshine -b --no-pager | grep -c Started`. A count that keeps growing means Sunshine restarts in a loop while the desktop is off (known and accepted in the design; just report it).

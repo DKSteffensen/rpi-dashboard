@@ -159,6 +159,13 @@ class BootMode(ScriptBase):
         r = self.boot("--dry-run", body='{"ok":true,"mode":"desktop"}')
         self.assertEqual(r.stdout.strip(), "boot-mode: desktop (answer desktop) [dry run]")
 
+    def test_dry_run_leaves_marker_alone(self):
+        # Review finding 3: a dry run neither writes nor removes the marker.
+        self.leave_marker()
+        r = self.boot("--dry-run", body='{"ok":true,"mode":"desktop"}')
+        self.assertTrue(os.path.exists(self.marker))
+        self.assertTrue(r.stdout.strip().endswith("[dry run]"))
+
     def test_other_argument_is_like_none(self):
         r = self.boot("--bogus", body=HEADLESS)
         self.assertTrue(os.path.exists(self.marker))

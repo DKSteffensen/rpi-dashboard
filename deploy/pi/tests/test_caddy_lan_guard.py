@@ -180,6 +180,16 @@ class Guard(unittest.TestCase):
                               "    handle /api/x/* {\n        respond 404\n    }\n    reverse_proxy 127.0.0.1:5000\n", 1)
         self.assert_refused(two, "two handle blocks")
 
+    def test_scheme_in_address_refuses(self):
+        self.assert_refused(FIXTURE.replace("dashboard.dakrist.dev {", "https://dashboard.dakrist.dev {", 1), "scheme")
+
+    def test_caddy_order_rewrite_before_try_files(self):
+        head = "dashboard.dakrist.dev {\n"
+        ok = FIXTURE.replace(head, head + "    rewrite /x /y\n    try_files {path} /\n", 1)
+        self.assertEqual(self.dry(ok).returncode, 0)
+        self.assert_refused(FIXTURE.replace(head, head + "    try_files {path} /\n    rewrite /x /y\n", 1),
+                            "try_files before rewrite")
+
     def test_site_options_stay_outside(self):
         with_log = FIXTURE.replace("    reverse_proxy 127.0.0.1:5000\n", "    log\n    reverse_proxy 127.0.0.1:5000\n", 1)
         r = self.dry(with_log)
