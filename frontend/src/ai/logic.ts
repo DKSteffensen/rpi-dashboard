@@ -1,10 +1,19 @@
 // Pure logic for the AI section (design Artifact 3 A and D). No React, no DOM: tested with node --test.
-import type { AiStatus, Model } from "./types";
+import type { AiStatus, GuiState, Model } from "./types";
 
 export type PiView = { kind: "unknown" } | { kind: "error" } | { kind: "ok"; bsOnline: boolean };
 export type LabView = { kind: "unknown" } | { kind: "error" } | { kind: "ok"; status: AiStatus };
 export type PanelState = "CHECKING" | "OFFLINE" | "LAB_UNREACHABLE" | "NOT_READY" | "PANEL";
-export type TwoTapAction = "shutdown" | "stop" | "unload" | "load" | "poweron" | "start";
+export type TwoTapAction =
+  | "shutdown"
+  | "stop"
+  | "unload"
+  | "load"
+  | "poweron"
+  | "start"
+  | "guistop"
+  | "guistart"
+  | "poweron_headless";
 export type Arm = { id: string; until: number } | null;
 
 export const ARM_MS = 5000;
@@ -53,7 +62,11 @@ export function needsTwoTaps(action: TwoTapAction, models: Model[] | null): bool
     case "shutdown":
     case "stop":
     case "unload":
+    case "guistop":
       return true;
+    case "guistart":
+    case "poweron_headless":
+      return false;
     case "load":
       return runningModels(models).length > 0;
     default:
@@ -65,4 +78,40 @@ export function needsTwoTaps(action: TwoTapAction, models: Model[] | null): bool
 export function tapArm(arm: Arm, id: string, now: number): { arm: Arm; run: boolean } {
   if (arm !== null && arm.id === id && now < arm.until) return { arm: null, run: true };
   return { arm: { id, until: now + ARM_MS }, run: false };
+}
+
+/**
+ * The desktop part of a machine card (v0.3 Artifact 3 D), or null to show none.
+ * Null unless the machine supports headless, the Pi says battlestation is online,
+ * and the lab answered with reachable true and a known gui state. The card checks
+ * "not waiting" itself.
+ */
+export function guiPart(machineHeadless: boolean, pi: PiView, lab: LabView): GuiState | null {
+  if (!machineHeadless) return null;
+  if (pi.kind !== "ok" || !pi.bsOnline) return null;
+  if (lab.kind !== "ok" || !lab.status.reachable) return null;
+  const gui = lab.status.gui ?? "unknown";
+  return gui === "unknown" ? null : gui;
+}
+
+export type GuiRow = {
+  line: string;
+  tone: "green" | "amber" | "red";
+  button: { label: string; kind: "guistart" | "guistop" | "busy" };
+};
+
+/** State line and secondary button for each desktop state: the table in Artifact 3 D. */
+export function guiRow(gui: Exclude<GuiState, "unknown">): GuiRow {
+  switch (gui) {
+    case "on":
+      return { line: "ONLINE · DESKTOP", tone: "green", button: { label: "Stop GUI", kind: "guistop" } };
+    case "off":
+      return { line: "ONLINE · HEADLESS", tone: "green", button: { label: "Start GUI", kind: "guistart" } };
+    case "starting":
+      return { line: "ONLINE · DESKTOP STARTING", tone: "amber", button: { label: "Starting…", kind: "busy" } };
+    case "stopping":
+      return { line: "ONLINE · DESKTOP STOPPING", tone: "amber", button: { label: "Stopping…", kind: "busy" } };
+    case "failed":
+      return { line: "ONLINE · DESKTOP FAILED", tone: "red", button: { label: "Start GUI", kind: "guistart" } };
+  }
 }

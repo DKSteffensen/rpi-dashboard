@@ -17,6 +17,7 @@ export function ActionButton(props: {
   label: string;
   tone: "action" | "danger";
   disabled?: boolean;
+  className?: string;
   onTap: () => void;
 }) {
   const { ai, id } = props;
@@ -24,7 +25,7 @@ export function ActionButton(props: {
   const armed = ai.armedId === id;
   const cls = pending ? "busy" : armed ? "armed" : props.tone;
   return (
-    <button className={`btn ${cls}`} disabled={props.disabled || pending} onClick={props.onTap}>
+    <button className={`btn ${cls}${props.className ? ` ${props.className}` : ""}`} disabled={props.disabled || pending} onClick={props.onTap}>
       {pending ? "Working…" : armed ? "Confirm" : props.label}
     </button>
   );

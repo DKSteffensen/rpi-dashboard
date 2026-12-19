@@ -38,7 +38,14 @@ export default function App() {
           <p className="placeholder">Loading machines…</p>
         ) : (
           Object.entries(status).map(([key, m]) => (
-            <MachineCard key={key} machine={{ key, name: m.name, ip: m.ip }} online={m.online} ai={ai} burst={burst} />
+            <MachineCard
+              key={key}
+              machine={{ key, name: m.name, ip: m.ip, headless: m.headless === true }}
+              online={m.online}
+              ai={ai}
+              pi={pi}
+              burst={burst}
+            />
           ))
         )}
       </section>
