@@ -8,9 +8,11 @@ Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committe
 
 v0.2 (AI panel) is built: `lab/` is a second Bottle app for CT 194 (`/api/lab/*`, mock unless `DASHBOARD_ENV=prod`), `deploy/battlestation/ai-wrapper` is the forced-command wrapper, and the frontend's single timer polls both the Pi and the lab; the UI is English with the HUD look. Lab units: `deploy/systemd/lab*.{service,timer}`; manual setup in `deploy/lab/README.md` and `deploy/battlestation/README.md`. Update this section when things change.
 
-## Next: v0.3 headless boot + GUI buttons (design locked 2026-12-19, being built)
+v0.3 (headless boot + GUI buttons) is built against `docs/v0.3-design.md`: the Pi keeps a 120 s in-memory boot flag (`backend/bootflag.py`) set by `POST /api/wake/<key>` with `{"mode": "headless"}` and claimed by battlestation at boot with `POST /api/boot/<key>`; `/api/status` carries `headless` per machine. On battlestation, `boot-mode` (run by `dashboard-boot-mode.service` before `plasmalogin`) asks the Pi and skips the display manager on a headless answer; `dashboard-gui start|stop` (allowed by one sudoers rule) starts or stops the desktop, and the wrapper reports `gui` in `status` and runs `gui start|stop`. The lab maps that to `gui` in `/api/lab/ai/status` and adds `POST /api/lab/gui/<start|stop>` (mock scenario `headless`). The battlestation card shows the desktop state and a joined secondary button (Headless / Start GUI / Stop GUI). The Pi's Caddy gets a LAN guard (`deploy/pi/caddy-lan-guard.py`): only Tailscale and loopback reach the sites, plus battlestation's boot claim on prod. Manual steps: `deploy/pi/README.md` "v0.3 deploy checklist". The Pi backend has tests now: `cd backend && DASHBOARD_ENV=dev .venv/bin/python -m unittest discover -s tests -t .`; battlestation scripts: `python3 -m unittest discover -s deploy/battlestation/tests -t .`; Caddy guard: `python3 -m unittest discover -s deploy/pi/tests -t .`.
 
-Build v0.3 against `docs/v0.3-design.md` (frozen, extends `docs/v0.2-design.md`) and the task contracts in `docs/v0.3-tasks/`. Milestone order changed 2026-12-19: v0.3 headless boot, v0.4 AI rules and "Free GPU". The section below is the v0.2 background and still holds.
+## Next: v0.4 AI rules and "Free GPU"
+
+v0.3 is built (see above). The next milestone is v0.4, AI rules and "Free GPU", per the plan doc's "Maturity-status" section; don't build it until its design is locked there. `docs/v0.2-design.md` and `docs/v0.3-design.md` stay frozen. The section below is the v0.2 background and still holds.
 
 ## Background: backend on CT 194 (decided 2026-12-16)
 
@@ -57,12 +59,14 @@ Production: Caddy terminates HTTPS and proxies to Bottle on port 5000. systemd s
 ```
 backend/
   app.py             # Bottle app: API routes + serves frontend/dist
+  bootflag.py        # v0.3: in-memory headless boot flag (120 s)
   commands.py        # MACHINES config + probe / wake / shutdown (real)
   mock.py            # in-memory probe / wake / shutdown for DASHBOARD_ENV=dev
   poller.py          # background poller + status cache
   db.py              # SQLite status log
   dashboard.service  # reference copy of the systemd unit on the Pi
   requirements.txt
+  tests/             # v0.3: boot flag and route tests
 frontend/
   src/               # React + TS source
   dist/              # build output: committed, never edited by hand
@@ -75,6 +79,9 @@ deploy/
   systemd/           # dashboard-* (Pi + staging Pi app), lab-* (CT 194)
   lab/README.md      # manual setup on CT 194, Proxmox, Caddy
   battlestation/     # ai-wrapper, authorized_keys line, README (manual install)
+                     # v0.3: boot-mode, dashboard-gui, dashboard-boot-{mode,done}.service,
+                     #       plasmalogin-headless.conf, sudoers-dashboard-gui, tests/
+  pi/                # v0.3: caddy-lan-guard.py + tests, README (LAN guard, v0.3 deploy checklist)
 deploy.sh
 ```
 
