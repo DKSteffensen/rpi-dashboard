@@ -1,11 +1,12 @@
+import json
 import logging
 import os
 import subprocess
-
-import json
+import time
 
 from bottle import Bottle, HTTPError, HTTPResponse, request, response, static_file
 
+import bootflag
 import commands
 from poller import Poller
 
@@ -14,6 +15,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 
+log = logging.getLogger("app")
 app = Bottle()
 DIST = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
 poller = Poller(commands.probe, commands.MACHINES)
@@ -79,22 +81,69 @@ def status():
             "name": m["name"],
             "ip": m["ip"],
             "checked_at": snap[key]["checked_at"],
+            "headless": m["headless"],
         }
         for key, m in commands.MACHINES.items()
     }
 
 
+def _read_body():
+    """(ok, value): the request body as JSON. Empty counts as {}.
+
+    Never uses request.json (Bottle answers bad JSON with an HTML 400).
+    """
+    raw = request.body.read().strip()
+    if not raw:
+        return True, {}
+    try:
+        return True, json.loads(raw)
+    except (ValueError, UnicodeDecodeError):
+        return False, None
+
+
+def _json_error(status, error):
+    return HTTPResponse(
+        body=json.dumps({"ok": False, "error": error}),
+        status=status,
+        headers={"Content-Type": "application/json"},
+    )
+
+
 @app.post("/api/wake/<key>")
 def wake(key):
+    """Body: empty | {} | {"mode": "desktop"|"headless"}. No mode = desktop."""
     if key not in commands.MACHINES:
         raise HTTPError(404, "unknown machine")
+    ok, body = _read_body()
+    if not ok or not isinstance(body, dict):
+        return _json_error(400, "bad mode")
+    mode = body.get("mode", "desktop")
+    if mode not in ("desktop", "headless"):
+        return _json_error(400, "bad mode")
+    if mode == "headless" and not commands.MACHINES[key]["headless"]:
+        return _json_error(400, "headless not supported")
+    now = time.monotonic()
+    # The flag is set before the WoL packet, so a fast boot can't miss it.
+    bootflag.set_mode(key, mode, now)
     try:
         commands.wake(key)
-        poller.burst(key)
-        return {"ok": True}
     except Exception as e:
+        bootflag.set_mode(key, "desktop", now)
         response.status = 500
         return {"ok": False, "error": str(e)}
+    poller.burst(key)
+    return {"ok": True}
+
+
+@app.post("/api/boot/<key>")
+def boot(key):
+    """Battlestation's one boot-time question: desktop or headless? Body is ignored."""
+    if key not in commands.MACHINES:
+        raise HTTPError(404, "unknown machine")
+    _read_body()  # invalid JSON is ignored
+    mode = bootflag.claim(key, time.monotonic())
+    log.info("boot claim %s: %s", key, mode)
+    return {"ok": True, "mode": mode}
 
 
 @app.post("/api/shutdown/<key>")

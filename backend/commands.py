@@ -17,6 +17,7 @@ MACHINES = {
         "mac": "98:FA:9B:D8:1C:27",
         "ssh_user": "root",
         "shutdown_cmd": "poweroff",
+        "headless": False,
     },
     "bs": {
         "name": "Battlestation",
@@ -24,6 +25,7 @@ MACHINES = {
         "mac": "04:92:26:BE:4A:E3",
         "ssh_user": "dakrist",
         "shutdown_cmd": "sudo poweroff",
+        "headless": True,  # supports a headless power-on (v0.3)
     },
 }
 
