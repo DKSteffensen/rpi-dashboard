@@ -8,13 +8,13 @@ The build of T1-T5 was reviewed on 2026-12-20 by a fresh Claude subagent with no
 |---|---|---|---|
 | 1 | Battlestation blocks are bash, Daniel's shell is fish | MAJOR | Fixed: "type `bash` first" at the top of the v0.3 section in `deploy/battlestation/README.md` and above the battlestation verify block in `deploy/pi/README.md` |
 | 2 | Checklist said the wrapper update was done "see the PR description", with no record | MAJOR | Done: the wrapper was updated on battlestation on 2026-12-20 (output below); both READMEs now say so and how to spot an old wrapper |
-| 3 | `--dry-run` doesn't remove a leftover marker (design: "always first removes") | MINOR | Code kept (a dry run touches nothing); test added (`test_dry_run_leaves_marker_alone`). The design changelog line needs Daniel's approval (change procedure): asked in the thread |
+| 3 | `--dry-run` doesn't remove a leftover marker (design: "always first removes") | MINOR | Code kept (a dry run touches nothing); test added (`test_dry_run_leaves_marker_alone`). Design changelog line added 2026-12-20, approved by Daniel |
 | 4 | `HANDLER_ORDER` had `try_files, uri, rewrite` | MINOR | Fixed to Caddy's documented order (`redir, method, rewrite, uri, try_files, basic_auth, forward_auth, request_header, encode, …`); test added |
 | 5 | Install ran `git checkout main` in the shared dev checkout | MINOR | Fixed: a throwaway worktree at `/tmp/rpi-main`, removed afterwards |
 | 6 | No per-task PRs, so no test mapping or manual-step list there | MINOR | Accepted (coordinator asked for direct pushes to `staging`). The mapping table is in the reviewer's report; manual steps are all in `deploy/pi/README.md` "v0.3 deploy checklist" |
 | 7 | Design 23/25 and "no secondary while waiting" are decided in `MachineCard`, covered by the browser run only | MINOR | Accepted: `guiPart` covers the logic half, the browser run (`screenshots/results.txt`, steps 1, 2 and every p53 check) covers the rest |
 | 8 | A `boot-mode` that hit its 9 s timeout could run again on Start GUI | NIT | Accepted: the script always exits 0 well within 9 s; a fix would change the frozen command list |
-| 9 | Verify uses `POST /api/shutdown/xx` instead of `/bs` | NIT | Kept (an open guard answers 404 instead of shutting battlestation down). Design changelog line asked for together with 3 |
+| 9 | Verify uses `POST /api/shutdown/xx` instead of `/bs` | NIT | Kept (an open guard answers 404 instead of shutting battlestation down). Design changelog line added 2026-12-20, approved by Daniel |
 | 10 | Screenshots committed outside T4's deliverable | NIT | Accepted: with no PR, the repo is where Daniel can see them |
 | 11 | Caddy rollback line checked nothing | NIT | Fixed: `&& systemctl is-active caddy`, plus "reload the page" |
 | 12 | `systemd-analyze verify` by name may load the repo copies | NIT | Fixed: absolute paths of the installed units |
