@@ -1,4 +1,6 @@
 # Pi: Caddy LAN guard (v0.3) and the v0.3 deploy checklist
+> **Deploy-rækkefølge:** følg [RUNBOOK.md](../../RUNBOOK.md). Denne fil er opslagsværk (geninstallation og detaljer).
+
 
 Design: `docs/v0.3-design.md`, Artifact 2 "Pi Caddy: LAN guard" and Artifact 4 "Deploy".
 
