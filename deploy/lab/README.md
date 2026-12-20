@@ -1,4 +1,6 @@
 # Lab on CT 194: manual setup
+> **Deploy-rækkefølge:** følg [RUNBOOK.md](../../RUNBOOK.md). Denne fil er opslagsværk (geninstallation og detaljer).
+
 
 The lab backend (`lab/`) runs on CT 194 (`p53/dashboard`, `192.168.0.194`, Ubuntu 24.04) next to the existing staging Pi app. Two users, two clones, two services:
 

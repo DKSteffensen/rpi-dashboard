@@ -1,4 +1,6 @@
 # Battlestation: AI wrapper for the lab on CT 194
+> **Deploy-rækkefølge:** følg [RUNBOOK.md](../../RUNBOOK.md). Denne fil er opslagsværk (geninstallation og detaljer).
+
 
 The lab on CT 194 reaches battlestation two ways: HTTP to the llama router on port 8001, and SSH with a forced command (`ai-wrapper`) for unit status and start/stop. Nothing here arrives by a pull: every step is manual, as user `dakrist` unless marked (sudo).
 

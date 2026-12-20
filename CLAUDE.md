@@ -8,7 +8,7 @@ Frontend is React + Vite + TypeScript (`frontend/src/`), built into the committe
 
 v0.2 (AI panel) is built: `lab/` is a second Bottle app for CT 194 (`/api/lab/*`, mock unless `DASHBOARD_ENV=prod`), `deploy/battlestation/ai-wrapper` is the forced-command wrapper, and the frontend's single timer polls both the Pi and the lab; the UI is English with the HUD look. Lab units: `deploy/systemd/lab*.{service,timer}`; manual setup in `deploy/lab/README.md` and `deploy/battlestation/README.md`. Update this section when things change.
 
-v0.3 (headless boot + GUI buttons) is built against `docs/v0.3-design.md`: the Pi keeps a 120 s in-memory boot flag (`backend/bootflag.py`) set by `POST /api/wake/<key>` with `{"mode": "headless"}` and claimed by battlestation at boot with `POST /api/boot/<key>`; `/api/status` carries `headless` per machine. On battlestation, `boot-mode` (run by `dashboard-boot-mode.service` before `plasmalogin`) asks the Pi and skips the display manager on a headless answer; `dashboard-gui start|stop` (allowed by one sudoers rule) starts or stops the desktop, and the wrapper reports `gui` in `status` and runs `gui start|stop`. The lab maps that to `gui` in `/api/lab/ai/status` and adds `POST /api/lab/gui/<start|stop>` (mock scenario `headless`). The battlestation card shows the desktop state and a joined secondary button (Headless / Start GUI / Stop GUI). The Pi's Caddy gets a LAN guard (`deploy/pi/caddy-lan-guard.py`): only Tailscale and loopback reach the sites, plus battlestation's boot claim on prod. Manual steps: `deploy/pi/README.md` "v0.3 deploy checklist". The Pi backend has tests now: `cd backend && DASHBOARD_ENV=dev .venv/bin/python -m unittest discover -s tests -t .`; battlestation scripts: `python3 -m unittest discover -s deploy/battlestation/tests -t .`; Caddy guard: `python3 -m unittest discover -s deploy/pi/tests -t .`.
+v0.3 (headless boot + GUI buttons) is built against `docs/v0.3-design.md`: the Pi keeps a 120 s in-memory boot flag (`backend/bootflag.py`) set by `POST /api/wake/<key>` with `{"mode": "headless"}` and claimed by battlestation at boot with `POST /api/boot/<key>`; `/api/status` carries `headless` per machine. On battlestation, `boot-mode` (run by `dashboard-boot-mode.service` before `plasmalogin`) asks the Pi and skips the display manager on a headless answer; `dashboard-gui start|stop` (allowed by one sudoers rule) starts or stops the desktop, and the wrapper reports `gui` in `status` and runs `gui start|stop`. The lab maps that to `gui` in `/api/lab/ai/status` and adds `POST /api/lab/gui/<start|stop>` (mock scenario `headless`). The battlestation card shows the desktop state and a joined secondary button (Headless / Start GUI / Stop GUI). The Pi's Caddy gets a LAN guard (`deploy/pi/caddy-lan-guard.py`): only Tailscale and loopback reach the sites, plus battlestation's boot claim on prod. v0.3 is in production (2026-12-20); its manual steps are done. The Pi backend has tests now: `cd backend && DASHBOARD_ENV=dev .venv/bin/python -m unittest discover -s tests -t .`; battlestation scripts: `python3 -m unittest discover -s deploy/battlestation/tests -t .`; Caddy guard: `python3 -m unittest discover -s deploy/pi/tests -t .`.
 
 ## Next: v0.4 AI rules and "Free GPU"
 
@@ -83,6 +83,7 @@ deploy/
                      #       plasmalogin-headless.conf, sudoers-dashboard-gui, tests/
   pi/                # v0.3: caddy-lan-guard.py + tests, README (LAN guard, v0.3 deploy checklist)
 deploy.sh
+RUNBOOK.md           # Daniel's deploy steps per phase (Danish), see below
 ```
 
 Machine IDs are `p53` and `bs`, defined once in `commands.MACHINES`. Use these IDs everywhere (API paths, frontend, DB).
@@ -117,10 +118,14 @@ npm run dev   # Vite proxies /api -> http://127.0.0.1:5000
 - Bottle binds to `127.0.0.1` by default (`DASHBOARD_HOST`/`DASHBOARD_PORT` override it). Apps on CT 194 (the staging Pi app, and lab from v0.2) bind `0.0.0.0` so Caddy on the Pi can reach them. On CT 194 an nftables table inside the container (`deploy/lab/README.md` step 2) lets only the Pi's LAN IP (`192.168.0.165`) reach the lab ports 5100-5101; there is no Proxmox firewall on CT 194. Outside dev no app logs requests (poller lines and errors still reach journald). Caddy is the only entry point.
 - POST endpoints reject requests without `Content-Type: application/json` (CSRF guard).
 - Never edit `frontend/dist/` by hand. Rebuild it and commit it together with the source change that caused it.
-- Changes to systemd units (`backend/dashboard.service`, `deploy/systemd/*`) and to `backend/requirements.txt` don't take effect via a pull. Tell Daniel they need a manual install.
+- Changes to systemd units (`backend/dashboard.service`, `deploy/systemd/*`) and to `backend/requirements.txt` don't take effect via a pull. Put the manual install in `RUNBOOK.md` "Næste version → Efter merge".
 - Push only to `staging`, never to `main`. Then open a pull request `staging` -> `main`. Daniel tests on the staging URL and merges; the merge is the production deploy.
 - After Daniel merges a PR, fast-forward staging to origin/main and push it before starting new work.
 - Every push to `staging` must pass the Definition of done first: it goes live on the staging URL within about a minute.
+
+## Daniel's runbook (`RUNBOOK.md`)
+
+`RUNBOOK.md` is the one document Daniel follows to take a version into production; it is the standard from v0.4 on. It is in Danish (commands in English) and holds only what Daniel does himself, in run order. Its "Fast forløb" (staging test, merge, prod check, rollback) is the same every milestone. For each milestone, fill in its "Næste version" section in the same PR as the code: "Staging-test" (what to tap on the phone), "Efter merge" (every manual step: units, sudoers, root files, Caddy, battlestation files; one copy-paste block each, with machine, user, bash-or-fish, expected output and what to send back), "Prod-test", and "Rollback" (one block per manual step). Leave out steps Claude does itself. The per-machine READMEs (`deploy/pi`, `deploy/lab`, `deploy/battlestation`) stay as reference for reinstalls and background: put the full details there and keep RUNBOOK.md to the commands in order, without the mixing of phases. Once Daniel confirms a version works in prod, empty "Næste version" again (with the date the version went live) in the PR that syncs staging.
 
 ## Deploying
 
@@ -150,4 +155,4 @@ A change is done when:
 2. The backend starts with `DASHBOARD_ENV=dev` and `GET /api/health` returns ok
 3. The changed behaviour has been tried in the browser against mock mode
 4. `frontend/dist/` is rebuilt and committed with the source change
-5. You have summarized for Daniel what changed and anything he must do manually
+5. Anything Daniel must do by hand is in `RUNBOOK.md` "Næste version", and you have summarized for Daniel what changed
