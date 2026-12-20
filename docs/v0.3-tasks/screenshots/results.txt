@@ -1,0 +1,24 @@
+PASS 1: bs OFFLINE
+PASS 1: Power on + Headless: POWER ON,HEADLESS
+PASS 1: joined secondary button (main {"x":242.328125,"y":175,"width":96.671875,"height":44}, sub {"x":242.328125,"y":218,"width":96.671875,"height":40})
+PASS 1: no horizontal scroll (scrollWidth 360)
+PASS 1: p53 card unchanged (OFFLINE / POWER ON)
+PASS 2: STARTING HEADLESS (STARTING HEADLESS)
+PASS 2: only main Starting… button: STARTING…
+PASS 2: ONLINE · HEADLESS
+PASS 2: Shut down + Start GUI: SHUT DOWN,START GUI
+PASS 2: p53 card unchanged (OFFLINE / POWER ON)
+PASS 3: ONLINE · DESKTOP within ~5 s
+PASS 3: Shut down + Stop GUI: SHUT DOWN,STOP GUI
+PASS 4: first tap arms (Confirm): SHUT DOWN,CONFIRM
+PASS 4: saw ONLINE · DESKTOP STOPPING
+PASS 4: back to ONLINE · HEADLESS
+PASS 4: desktop again for the disarm test
+PASS 4: one tap + 6 s -> disarmed, still DESKTOP: SHUT DOWN,STOP GUI
+PASS 4: p53 card unchanged (OFFLINE / POWER ON)
+PASS 6: headless scenario
+PASS 6: red error line: failed
+PASS 6: error line is red text rgb(255, 138, 128)
+PASS 5: lab down -> ONLINE, one button: SHUT DOWN
+PASS 5: machine rows keep updating (SYNC 1s AGO -> SYNC 1s AGO)
+PASS 5: p53 card unchanged (OFFLINE / POWER ON)

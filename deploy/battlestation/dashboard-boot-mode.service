@@ -1,0 +1,10 @@
+# /etc/systemd/system/dashboard-boot-mode.service
+[Unit]
+Description=Dashboard: choose desktop or headless boot
+After=network.target
+IgnoreOnIsolate=yes
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/dashboard/boot-mode
+TimeoutStartSec=9

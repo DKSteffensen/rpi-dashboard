@@ -1,4 +1,5 @@
-export type MachineStatus = { online: boolean; name: string; ip: string; checked_at: number };
+export type MachineStatus = { online: boolean; name: string; ip: string; checked_at: number; headless: boolean };
+export type BootMode = "desktop" | "headless";
 // Keyed by machine id, in the order the backend returns them.
 export type Status = Record<string, MachineStatus>;
 export type ActionType = "wake" | "shutdown";
@@ -35,15 +36,18 @@ export async function fetchCommit(): Promise<string | null> {
   }
 }
 
-/** POST a wake/shutdown. Never rejects: a failure comes back as {ok: false, error}. */
-export async function postAction(type: ActionType, key: string): Promise<ActionResult> {
+/**
+ * POST a wake/shutdown. Never rejects: a failure comes back as {ok: false, error}.
+ * mode (wake only) is sent as {"mode": mode}; without it the body is {} (a desktop wake).
+ */
+export async function postAction(type: ActionType, key: string, mode?: BootMode): Promise<ActionResult> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 30_000);
   try {
     const res = await fetch(`/api/${type}/${key}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: "{}",
+      body: mode ? JSON.stringify({ mode }) : "{}",
       signal: ctrl.signal,
     });
     const data = await res.json();

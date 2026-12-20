@@ -1,0 +1,30 @@
+#!/bin/sh
+# Start or stop battlestation's desktop (docs/v0.3-design.md, Artifact 2 "dashboard-gui").
+# Installed as /usr/local/sbin/dashboard-gui (root:root 755). The only command
+# the sudoers rule in /etc/sudoers.d/dashboard-gui allows, with exactly
+# `start` or `stop`. Same commands as gui-on / gui-off, without their waiting.
+PATH=/usr/bin:/bin; export PATH
+BIN=${DASHBOARD_BIN_DIR:-/usr/bin}
+MARKER=${DASHBOARD_MARKER:-/run/dashboard-headless}
+
+usage() {
+    echo "usage: dashboard-gui start|stop" >&2
+    exit 2
+}
+
+[ "$#" -eq 1 ] || usage
+
+case "$1" in
+    start)
+        rm -f "$MARKER"
+        # Clears the start limit after quick stop/start cycles; its exit code doesn't matter.
+        "$BIN/systemctl" reset-failed plasmalogin.service
+        exec "$BIN/systemctl" --no-block isolate graphical.target
+        ;;
+    stop)
+        exec "$BIN/systemctl" --no-block isolate multi-user.target
+        ;;
+    *)
+        usage
+        ;;
+esac

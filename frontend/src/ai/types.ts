@@ -9,7 +9,9 @@ export interface AiStatus { // GET /api/lab/ai/status
   gpus: Gpu[]; // config order; [] if !reachable
   services: Service[]; // always all 4, whitelist order
   models: Model[] | null; // null = router not answering / llama not active
+  gui: GuiState; // v0.3: battlestation's display manager; "unknown" when !reachable
 }
+export type GuiState = "on" | "off" | "starting" | "stopping" | "failed" | "unknown";
 export interface Gpu {
   key: GpuKey;
   name: string; // "RTX 5070"

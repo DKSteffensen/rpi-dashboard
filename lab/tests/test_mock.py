@@ -37,7 +37,7 @@ class MockBase(unittest.TestCase):
 
 class Defaults(MockBase):
     def test_scenarios(self):
-        self.assertEqual(m.SCENARIOS, ("default", "gaming", "not_ready"))
+        self.assertEqual(m.SCENARIOS, ("default", "gaming", "not_ready", "headless"))
 
     def test_default_scenario(self):
         raw = m.status()

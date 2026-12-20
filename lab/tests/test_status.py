@@ -28,7 +28,7 @@ class BuildStatus(unittest.TestCase):
         s = status.build_status(wrapper_raw(), MODELS, TEST_CONFIG, T)
         self.assertEqual(s["reachable"], True)
         self.assertEqual(s["models"], MODELS)
-        self.assertEqual(set(s), {"reachable", "checked_at", "gpus", "services", "models"})
+        self.assertEqual(set(s), {"reachable", "checked_at", "gpus", "services", "models", "gui"})
         self.assertEqual(s["services"][0], {"id": "llama", "label": "llama router", "gpu": None, "state": "active"})
         self.assertEqual(s["services"][1], {"id": "comfyui@5070", "label": "ComfyUI 5070", "gpu": "5070", "state": "inactive"})
         g = s["gpus"][0]

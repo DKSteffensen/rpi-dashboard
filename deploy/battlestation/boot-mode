@@ -1,0 +1,64 @@
+#!/bin/sh
+# Dashboard boot mode (docs/v0.3-design.md, Artifact 2 "boot-mode").
+# Installed as /usr/local/lib/dashboard/boot-mode (root:root 755), run by
+# dashboard-boot-mode.service before the display manager. Asks the Pi once
+# whether this boot is headless; writes the marker only on an exact
+# {"ok": true, "mode": "headless"}. Any failure means a desktop boot.
+# Always exits 0: the boot must never fail because of this script.
+# Usage: boot-mode [--dry-run]   (--dry-run still asks the Pi, never touches the marker)
+PATH=/usr/bin:/bin; export PATH
+BIN=${DASHBOARD_BIN_DIR:-/usr/bin}
+MARKER=${DASHBOARD_MARKER:-/run/dashboard-headless}
+
+dry=""
+if [ "${1-}" = "--dry-run" ]; then
+    dry=" [dry run]"
+fi
+
+say() {
+    echo "boot-mode: $1$dry"
+}
+
+if [ -z "$dry" ]; then
+    rm -f "$MARKER"
+fi
+
+tmp=$(mktemp) || { say "desktop (mktemp failed)"; exit 0; }
+trap 'rm -f "$tmp"' EXIT
+trap 'rm -f "$tmp"; exit 0' HUP INT TERM
+
+code=$("$BIN/curl" -sS -X POST -H 'Content-Type: application/json' -d '{}' \
+    --resolve dashboard.dakrist.dev:443:192.168.0.165 \
+    --connect-timeout 1 --max-time 2 --retry 10 --retry-delay 1 --retry-all-errors --retry-max-time 6 \
+    -o "$tmp" -w '%{http_code}' https://dashboard.dakrist.dev/api/boot/bs)
+rc=$?
+
+if [ "$rc" -ne 0 ]; then
+    say "desktop (curl exit $rc)"
+    exit 0
+fi
+if [ "$code" != "200" ]; then
+    say "desktop (http $code)"
+    exit 0
+fi
+
+# The body goes in on stdin, never into the code.
+answer=$("$BIN/python3" -I -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    ok = isinstance(d, dict) and d.get("ok") is True and d.get("mode") == "headless"
+    print("headless" if ok else "desktop")
+except Exception:
+    print("desktop")
+' < "$tmp" 2>/dev/null)
+
+if [ "$answer" != "headless" ]; then
+    say "desktop (answer desktop)"
+    exit 0
+fi
+if [ -z "$dry" ]; then
+    : > "$MARKER"
+fi
+say "headless"
+exit 0

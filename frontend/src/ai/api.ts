@@ -62,3 +62,12 @@ export async function postLab(
     return { ok: false, error: "failed", detail: timedOut ? "timeout" : e instanceof Error ? e.message : "network" };
   }
 }
+
+/** POST /api/lab/gui/<verb>: start or stop battlestation's desktop (v0.3). */
+export function postGui(
+  verb: "start" | "stop",
+  fetchFn: typeof fetch = fetch,
+  timeoutMs: number = ACTION_TIMEOUT_MS,
+): Promise<ActionResult> {
+  return postLab(`/api/lab/gui/${verb}`, {}, fetchFn, timeoutMs);
+}

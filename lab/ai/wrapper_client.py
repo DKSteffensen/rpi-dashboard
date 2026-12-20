@@ -71,3 +71,30 @@ def _action(verb, unit):
     if r.returncode == 255:
         return {"ok": False, "error": "not_ready"}
     return {"ok": False, "error": "failed", "detail": detail}
+
+
+def gui(verb):
+    """Start or stop battlestation's desktop (v0.3 design Artifact 3 C). Never raises.
+
+    Its own exit-code mapping: exit 2 here means an older wrapper without `gui`,
+    not an unknown unit, so it doesn't reuse _action.
+    """
+    if verb not in ("start", "stop"):
+        return {"ok": False, "error": "failed", "detail": "bad verb"}
+    try:
+        r = subprocess.run(_argv("gui", verb), capture_output=True, text=True, timeout=ACTION_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        log.warning("wrapper gui %s: timeout", verb)
+        return {"ok": False, "error": "failed", "detail": "timeout"}
+    except Exception as e:
+        log.warning("wrapper gui %s: %s", verb, e)
+        return {"ok": False, "error": "failed", "detail": str(e)[:200]}
+    if r.returncode == 0:
+        return {"ok": True}
+    detail = (r.stderr or "").strip()[:200]
+    log.warning("wrapper gui %s: exit %s: %s", verb, r.returncode, detail)
+    if r.returncode == 2:
+        return {"ok": False, "error": "failed", "detail": "wrapper has no gui command"}
+    if r.returncode == 255:
+        return {"ok": False, "error": "not_ready"}
+    return {"ok": False, "error": "failed", "detail": detail}

@@ -1,11 +1,14 @@
 #!/usr/bin/python3 -I
-"""Forced-command wrapper for the dashboard lab on CT 194 (docs/v0.2-design.md, Artifact 2).
+"""Forced-command wrapper for the dashboard lab on CT 194 (docs/v0.2-design.md and docs/v0.3-design.md, Artifact 2).
 
 Installed as ~/.local/bin/ai-wrapper and called by sshd via the authorized_keys
 `command=` option. Accepts exactly:
-    status              -> one JSON object {"gpus": [...], "units": {...}}, exit 0
+    status              -> one JSON object {"gpus": [...], "units": {...}, "gui": <state>}, exit 0
+                           (gui: ActiveState of display-manager.service, or "unknown")
     start <unit>        -> systemctl --user --no-block start <unit>.service
     stop <unit>         -> systemctl --user --no-block stop <unit>.service
+    gui start           -> sudo -n /usr/local/sbin/dashboard-gui start   (v0.3)
+    gui stop            -> sudo -n /usr/local/sbin/dashboard-gui stop
 Exit codes: 0 ok, 1 failed (stderr says why), 2 unknown command or unit.
 No shell anywhere: arguments are matched against a fixed whitelist and passed as a list.
 """
@@ -17,8 +20,9 @@ import sys
 import time
 
 UNITS = ("llama", "comfyui@5070", "comfyui@2070", "chatterbox")
+GUI_SCRIPT = "/usr/local/sbin/dashboard-gui"  # root-owned; the sudoers rule allows exactly start/stop
 QUERY_TIMEOUT = 2  # each nvidia-smi / systemctl query
-ACTION_TIMEOUT = 8  # start / stop
+ACTION_TIMEOUT = 8  # start / stop / gui
 STATUS_BUDGET = 4.5  # status gives up on further queries after this (lab waits 6 s)
 
 # Test hooks only, ignored under sshd (SSH_CONNECTION set), so even an sshd that
@@ -48,7 +52,8 @@ def run(argv, timeout):
 
 
 def usage():
-    print("usage: status | start <unit> | stop <unit>; units: " + ", ".join(UNITS), file=sys.stderr)
+    print("usage: status | start <unit> | stop <unit> | gui start | gui stop; units: " + ", ".join(UNITS),
+          file=sys.stderr)
     sys.exit(2)
 
 
@@ -114,7 +119,14 @@ def status():
             if uuid in by_uuid:
                 by_uuid[uuid]["processes"].append({"pid": pid, "used_mib": used, "unit": unit_of(pid)})
 
-    print(json.dumps({"gpus": gpus, "units": units}))
+    # Last, so a slow call here can only cost the gui value, never the GPU data.
+    # System manager (no --user): the display manager is a system unit.
+    gui = "unknown"
+    out = query([os.path.join(BIN, "systemctl"), "show", "-p", "ActiveState", "--value", "display-manager.service"])
+    if out is not None and out.strip():
+        gui = out.strip()
+
+    print(json.dumps({"gpus": gpus, "units": units, "gui": gui}))
     sys.exit(0)
 
 
@@ -133,12 +145,29 @@ def action(verb, unit):
     sys.exit(0)
 
 
+def gui(verb):
+    try:
+        r = run([os.path.join(BIN, "sudo"), "-n", GUI_SCRIPT, verb], ACTION_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        print(f"gui {verb}: timeout", file=sys.stderr)
+        sys.exit(1)
+    except OSError as e:
+        print(f"gui {verb}: {e}", file=sys.stderr)
+        sys.exit(1)
+    if r.returncode != 0:
+        print((r.stderr or "").strip() or f"gui {verb}: exit {r.returncode}", file=sys.stderr)
+        sys.exit(1)
+    sys.exit(0)
+
+
 def main():
     words = os.environ.get("SSH_ORIGINAL_COMMAND", "").split()
     if words == ["status"]:
         status()
     if len(words) == 2 and words[0] in ("start", "stop") and words[1] in UNITS:
         action(words[0], words[1])
+    if words in (["gui", "start"], ["gui", "stop"]):
+        gui(words[1])
     usage()
 
 

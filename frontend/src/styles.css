@@ -91,6 +91,12 @@ body {
 .machine-state { font-size: 11px; letter-spacing: 0.08em; color: var(--muted); }
 .machine-state.green { color: var(--green); }
 .machine-state.amber { color: var(--amber); }
+.machine-state.red { color: var(--red-text); }
+
+/* v0.3: a smaller secondary button joined under the main one (Headless, Start/Stop GUI).
+   Same width, 40 px high, no glow; the -1px makes the two borders one line. */
+.btn-col { flex: none; display: flex; flex-direction: column; }
+.machine .btn.sub { min-height: 40px; height: 40px; margin-top: -1px; font-size: 11px; box-shadow: none; }
 
 /* Rows (models, services) */
 .row { display: flex; align-items: center; gap: 8px; }
