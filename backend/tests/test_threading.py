@@ -48,7 +48,9 @@ class ThreadedServerTest(unittest.TestCase):
         mock.patch.object(commands, "shutdown", side_effect=slow_shutdown).start()
 
         # Take the server class from the app's own start-up, so the test follows production.
-        with mock.patch.object(app.app, "run") as run, mock.patch.object(app.poller, "start"):
+        with mock.patch.object(app.app, "run") as run, mock.patch.object(
+            app.poller, "start"
+        ) as self.poller_start, mock.patch.dict(os.environ, {"BOTTLE_CHILD": "true"}):
             app.main()
         server_class = run.call_args.kwargs["server_class"]
         self.server = make_server("127.0.0.1", 0, app.app, server_class, QuietHandler)
@@ -104,6 +106,9 @@ class ThreadedServerTest(unittest.TestCase):
             thread.join(WAIT)
         self.assertEqual(self.running, ["bs", "bs"])
         self.wake.assert_called_once_with("bs")
+
+    def test_startup_starts_the_poller(self):
+        self.poller_start.assert_called_once_with()
 
     def test_a_failed_action_does_not_lock_the_machine(self):
         self.wake.side_effect = RuntimeError("wol failed")

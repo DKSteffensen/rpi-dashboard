@@ -54,7 +54,7 @@ Roll back the Pi:
   ssh -o BatchMode=yes $PI_HOST 'cd $(printf '%q' "$PI_DIR") && git reset --hard $PREV && sudo systemctl restart dashboard'
 
 origin/main still has the new commit. To fix it there:
-  git revert ${NEW:-<new-hash>} && ./deploy.sh
+  revert ${NEW:-<new-hash>} in a pull request (the Revert button on GitHub) and merge it
 EOF
   fi
 }
@@ -100,8 +100,9 @@ fi
 # ---- 4. Push --------------------------------------------------------------
 
 log "Pushing main"
+run git push origin main \
+  || die "push to main failed, nothing was deployed. New commits reach main through a pull request (staging -> main)."
 PUSHING=1
-run git push origin main
 
 # ---- 5. Pull + restart on the Pi ------------------------------------------
 

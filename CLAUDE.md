@@ -136,7 +136,7 @@ Manual fallback: `./deploy.sh` takes committed work on `main` to the Pi. It neve
 
 1. Preflight: repo root, branch `main`, clean working tree (untracked files count), `npm`/`curl`/`jq`/`ssh` present.
 2. `npm ci && npm run build` in `frontend/`. If `frontend/dist/` then differs from what is committed, it aborts: dist must be rebuilt and committed together with the source change.
-3. Reads the Pi's current commit over ssh (the rollback target), then `git push origin main`.
+3. Reads the Pi's current commit over ssh (the rollback target), then `git push origin main` (a no-op for merged work; new commits reach `main` only through a pull request).
 4. On the Pi: `git pull --ff-only && sudo systemctl restart dashboard`, then checks the Pi's HEAD equals the pushed commit. Needs passwordless `sudo systemctl restart dashboard` for `dakrist` on the Pi.
 5. Smoke test: polls `https://dashboard.dakrist.dev/api/health` for about 30 s. Passes only if `ok` is true and `env` is `"prod"`. On success it prints the deployed commit hash.
 
