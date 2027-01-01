@@ -11,6 +11,7 @@ from ai import config
 
 START_SECONDS = 1.5
 LOAD_SECONDS = 2.5
+WARM_SECONDS = 6.0  # ACE Music: active, but still loading its models
 SCENARIOS = ("default", "gaming", "not_ready", "headless")
 ERRORS = ("not_ready", "unknown_unit", "unknown_model", "llama_not_running", "already_running", "busy", "failed")
 
@@ -23,7 +24,9 @@ MODELS = {
 # Model id -> context tokens per request (what the router's --ctx-size gives).
 CTX = {"qwen3-14b-q4": 32768, "gemma3-4b-q8": 16384, "qwen3-30b-a3b-q4": 65536}
 # VRAM per unit while it runs (llama's comes from the loaded model).
-UNIT_MIB = {"comfyui@5070": 2300, "comfyui@2070": 2400, "chatterbox": 1500}
+UNIT_MIB = {"comfyui@5070": 2300, "comfyui@2070": 2400, "chatterbox": 1500, "ace-music": 6200,
+            "yue2-groove": 0}  # YuE2 holds nothing until a song runs
+HOST = "battlestation.example.ts.net"  # made up: Open links lead nowhere in mock mode
 DESKTOP_MIB = 310  # non-whitelisted: desktop compositor on the 5070
 GAME_MIB = 6200  # non-whitelisted: a game, in the "gaming" scenario
 
@@ -39,6 +42,7 @@ def reset(scenario):
         _s["not_ready"] = scenario == "not_ready"
         _s["gaming"] = scenario == "gaming"
         _s["force"] = None
+        _s["warm_at"] = 0.0  # when ACE Music is ready
         # unit -> [state, target, deadline]
         _s["units"] = {u["id"]: ["inactive", None, None] for u in config.UNITS}
         # model id -> [state, deadline]
@@ -61,6 +65,8 @@ def force_error(code):
 def _apply(now):
     for u in [*_s["units"].values(), _s["gui"]]:
         if u[2] is not None and now >= u[2]:
+            if u is _s["units"]["ace-music"] and u[1] == "active":
+                _s["warm_at"] = u[2] + WARM_SECONDS
             u[0], u[1], u[2] = u[1], None, None
     if _s["units"]["llama"][0] != "active":
         for m in _s["models"].values():
@@ -96,7 +102,7 @@ def status():
                     if mstate in ("loaded", "loading"):
                         for key, mib in MODELS[mid].items():
                             procs[key].append({"pid": pid, "used_mib": mib, "unit": "llama"})
-            else:
+            elif UNIT_MIB[unit]:
                 gpu = next(u["gpu"] for u in config.UNITS if u["id"] == unit)
                 procs[gpu].append({"pid": pid, "used_mib": UNIT_MIB[unit], "unit": unit})
             pid += 1
@@ -112,7 +118,11 @@ def status():
             used = min(total, sum(p["used_mib"] for p in procs[g["key"]]))
             gpus.append({"uuid": g["uuid"], "name": "NVIDIA GeForce " + g["name"],
                          "memory_used_mib": used, "memory_total_mib": total, "processes": procs[g["key"]]})
-        return {"gpus": gpus, "units": {u: v[0] for u, v in _s["units"].items()}, "gui": _s["gui"][0]}
+        ready = {u["id"]: "ready" for u in config.UNITS if "port" in u and _s["units"][u["id"]][0] == "active"}
+        if "ace-music" in ready and time.monotonic() < _s["warm_at"]:
+            ready["ace-music"] = "warming"
+        return {"gpus": gpus, "units": {u: v[0] for u, v in _s["units"].items()}, "gui": _s["gui"][0],
+                "readiness": ready, "host": HOST if ready else None}
 
 
 def start(unit):
@@ -154,7 +164,13 @@ def _unit_action(unit, target, between):
         u = _s["units"][unit]
         if u[0] == target or u[1] == target:
             return {"ok": True}
-        u[0], u[1], u[2] = between, target, time.monotonic() + START_SECONDS
+        until = time.monotonic() + START_SECONDS
+        u[0], u[1], u[2] = between, target, until
+        if target == "active":  # like Conflicts= in the real units
+            for other in next(c for c in config.UNITS if c["id"] == unit).get("conflicts", ()):
+                o = _s["units"][other]
+                if "active" in (o[0], o[1]):
+                    o[0], o[1], o[2] = "deactivating", "inactive", until
         return {"ok": True}
 
 

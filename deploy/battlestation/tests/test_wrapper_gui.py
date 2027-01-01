@@ -75,10 +75,10 @@ class WrapperGui(unittest.TestCase):
 
     def test_status_key_order(self):
         r = self.run_wrapper("status")
-        self.assertEqual(list(json.loads(r.stdout)), ["gpus", "units", "gui"])
+        self.assertEqual(list(json.loads(r.stdout)), ["gpus", "units", "gui", "readiness", "host"])
         self.assertEqual(json.loads(r.stdout)["gui"], "active")
 
-    def test_gui_query_is_last(self):
+    def test_gui_query_comes_after_the_gpu_queries(self):
         self.run_wrapper("status")
         is_gui = ["--value" in c["argv"] for c in self.calls()]
         self.assertEqual(is_gui.count(True), 1)

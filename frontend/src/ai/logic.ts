@@ -1,5 +1,5 @@
 // Pure logic for the AI section (design Artifact 3 A and D). No React, no DOM: tested with node --test.
-import type { AiStatus, GuiState, Model } from "./types";
+import type { AiStatus, GuiState, Model, Service } from "./types";
 
 export type PiView = { kind: "unknown" } | { kind: "error" } | { kind: "ok"; bsOnline: boolean };
 export type LabView = { kind: "unknown" } | { kind: "error" } | { kind: "ok"; status: AiStatus };
@@ -71,6 +71,31 @@ export function needsTwoTaps(action: TwoTapAction, models: Model[] | null): bool
       return runningModels(models).length > 0;
     default:
       return false;
+  }
+}
+
+/** The running (or starting) services that starting this one would stop. */
+export function startStops(service: Service, services: Service[]): Service[] {
+  return services.filter((o) => (service.conflicts ?? []).includes(o.id) && (o.state === "active" || o.state === "activating"));
+}
+
+/** Text and colour for a service row. A web app can be active without being ready to use. */
+export function serviceLine(s: Service): { text: string; tone: "green" | "grey" | "amber" | "red" } {
+  switch (s.state) {
+    case "active":
+      if (s.readiness === "warming") return { text: "WARMING UP…", tone: "amber" };
+      if (s.readiness === "failed") return { text: "FAILED", tone: "red" };
+      return { text: "RUNNING", tone: "green" };
+    case "inactive":
+      return { text: "STOPPED", tone: "grey" };
+    case "activating":
+      return { text: "STARTING…", tone: "amber" };
+    case "deactivating":
+      return { text: "STOPPING…", tone: "amber" };
+    case "failed":
+      return { text: "FAILED", tone: "red" };
+    default:
+      return { text: "UNKNOWN", tone: "grey" };
   }
 }
 

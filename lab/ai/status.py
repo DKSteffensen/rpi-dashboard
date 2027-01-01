@@ -1,9 +1,12 @@
 """Assemble an AiStatus from the wrapper's raw status and the router's models. Pure: no I/O."""
+import re
 
 UNIT_STATES = ("active", "inactive", "activating", "deactivating", "failed")
 # display-manager.service ActiveState -> GuiState (v0.3 design Artifact 1); anything else is "unknown".
 GUI_STATES = {"active": "on", "reloading": "on", "inactive": "off", "activating": "starting",
               "deactivating": "stopping", "failed": "failed"}
+READINESS = ("ready", "warming", "failed")
+HOST = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+", re.IGNORECASE)
 
 
 def build_status(wrapper_raw, models, config, checked_at):
@@ -22,7 +25,7 @@ def build_status(wrapper_raw, models, config, checked_at):
     services = []
     for u in config.UNITS:
         state = raw_units.get(u["id"])
-        services.append(_service(u, state if state in UNIT_STATES else "unknown"))
+        services.append(_service(u, state if state in UNIT_STATES else "unknown", wrapper_raw))
 
     unit_ids = [u["id"] for u in config.UNITS]
     by_uuid = {g.get("uuid"): g for g in wrapper_raw.get("gpus") or []}
@@ -54,5 +57,16 @@ def build_status(wrapper_raw, models, config, checked_at):
             "gui": gui}
 
 
-def _service(unit, state):
-    return {"id": unit["id"], "label": unit["label"], "gpu": unit["gpu"], "state": state}
+def _service(unit, state, raw=None):
+    s = {"id": unit["id"], "label": unit["label"], "gpu": unit["gpu"], "state": state}
+    if "port" not in unit:
+        return s
+    # Web apps only: is the app usable yet, where to open it, and what a start would stop.
+    said = (raw or {}).get("readiness")
+    readiness = said.get(unit["id"]) if state == "active" and isinstance(said, dict) else None
+    s["readiness"] = readiness if readiness in READINESS else None
+    host = (raw or {}).get("host")
+    usable = s["readiness"] == "ready" and isinstance(host, str) and HOST.fullmatch(host)
+    s["url"] = f"https://{host}:{unit['port']}/" if usable else None
+    s["conflicts"] = list(unit["conflicts"])
+    return s
