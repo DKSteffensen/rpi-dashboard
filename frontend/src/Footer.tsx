@@ -24,16 +24,14 @@ export default function Footer({ freshness }: { freshness: Freshness }) {
 
   return (
     <footer className="foot">
-      TAILSCALE ONLY
+      Tailscale only
       {commit && (
         <>
-          {" · BUILD "}
-          <span className="commit" title={commit}>
-            {commit.slice(0, 7)}
-          </span>
+          {", build "}
+          <span title={commit}>{commit.slice(0, 7)}</span>
         </>
       )}
-      {stale && <div className="stale">⚠ Status hasn't updated for over 1 min; the poller may not be running</div>}
+      {stale && <div className="error">Status hasn't updated for over 1 min; the poller may not be running</div>}
     </footer>
   );
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { tapArm, type Arm, type LabView } from "./logic";
 
-/** Outcome of an action, as the UI shows it: text is "<error>: <detail>" for a failure. */
+/** Outcome of an action, as the UI shows it: text is a plain sentence (errorText) for a failure. */
 export type TapOutcome = { ok: true } | { ok: false; text: string };
 
 /**
@@ -35,8 +35,8 @@ export function useAiStatus() {
   const receive = useCallback((v: LabView) => setLab(v), []);
 
   /**
-   * A tap on an action button. id identifies the button, card the card its error line
-   * goes under. Two-tap buttons run on the second tap within ARM_MS; any tap clears the
+   * A tap on an action button. id identifies the button, card the row or part its error
+   * shows in: "machine:<key>", "service:<unit>" or "model". Two-tap buttons run on the second tap within ARM_MS; any tap clears the
    * error line, and tapping another button disarms the armed one.
    */
   const tap = useCallback(
@@ -62,7 +62,7 @@ export function useAiStatus() {
     [],
   );
 
-  /** Show a failed-action line under a card without a tap (e.g. a wait that ran out). */
+  /** Show a failed-action line in a part without a tap (e.g. a wait that ran out). */
   const fail = useCallback((card: string, text: string) => setError({ card, text }), []);
 
   const armedId = arm !== null && Date.now() < arm.until ? arm.id : null;

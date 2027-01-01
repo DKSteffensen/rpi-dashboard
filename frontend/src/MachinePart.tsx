@@ -1,25 +1,26 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { postAction, type ActionType, type BootMode } from "./api";
 import { postGui } from "./ai/api";
-import { ActionButton, outcome } from "./ai/AiPanel";
-import { guiPart, guiRow, needsTwoTaps, type PiView } from "./ai/logic";
+import { ActionButton, BusyButton, outcome, ErrorText } from "./ai/AiPanel";
+import { errorText, guiPart, guiRow, needsTwoTaps, type PiView, type Tone } from "./ai/logic";
 import type { AiControls } from "./ai/useAiStatus";
 
 export type Machine = { key: string; name: string; ip: string; headless: boolean };
 
 type Props = { machine: Machine; online: boolean; ai: AiControls; pi: PiView; burst: () => void };
 
-// How long a card waits for the poller to report the new state after a successful
+// How long a machine waits for the poller to report the new state after a successful
 // wake/shutdown before it gives up and shows an error line.
 const WAIT_MS = 180_000;
 
 // The state a machine is heading for after an accepted wake/shutdown.
 type Target = { online: boolean; headless: boolean };
 
-export default function MachineCard({ machine, online, ai, pi, burst }: Props) {
+/** One machine in the Machines panel: state, buttons and its own failed-action line. */
+export default function MachinePart({ machine, online, ai, pi, burst }: Props) {
   const card = `machine:${machine.key}`;
   // The state the machine is heading for after an accepted wake/shutdown, until the
-  // poller reports it. UI-only: the shown ONLINE/OFFLINE still comes from the backend.
+  // poller reports it. UI-only: the shown Online/Offline still comes from the backend.
   const [target, setTarget] = useState<Target | null>(null);
 
   useEffect(() => {
@@ -45,7 +46,7 @@ export default function MachineCard({ machine, online, ai, pi, burst }: Props) {
       async () => {
         const r = await postAction(type, machine.key, mode);
         if (r.ok) setTarget({ online: type === "wake", headless: mode === "headless" });
-        return r.ok ? { ok: true } : { ok: false, text: `failed: ${r.error || "unknown"}` };
+        return r.ok ? { ok: true } : { ok: false, text: errorText(type === "wake" ? "power on" : "shut down", r) };
       },
       burst, // poll fast until the machine has changed state
     );
@@ -55,7 +56,7 @@ export default function MachineCard({ machine, online, ai, pi, burst }: Props) {
       `gui${verb}:${machine.key}`,
       card,
       needsTwoTaps(verb === "stop" ? "guistop" : "guistart", null),
-      async () => outcome(await postGui(verb)),
+      async () => outcome(`${verb} GUI`, await postGui(verb)),
       burst,
     );
 
@@ -64,16 +65,16 @@ export default function MachineCard({ machine, online, ai, pi, burst }: Props) {
   const row = part !== null && part !== "unknown" ? guiRow(part) : null;
 
   let stateText: string;
-  let stateTone: string;
+  let stateTone: Tone;
   if (waiting) {
-    stateText = target.online ? (target.headless ? "STARTING HEADLESS" : "STARTING") : "SHUTTING DOWN";
-    stateTone = "amber";
+    stateText = target.online ? (target.headless ? "Starting headless" : "Starting") : "Shutting down";
+    stateTone = "wait";
   } else if (online) {
-    stateText = row ? row.line : "ONLINE";
-    stateTone = row ? row.tone : "green";
+    stateText = row ? row.line : "Online";
+    stateTone = row ? row.tone : "online";
   } else {
-    stateText = "OFFLINE";
-    stateTone = "";
+    stateText = "Offline";
+    stateTone = "off";
   }
 
   let secondary: ReactNode = null;
@@ -83,8 +84,7 @@ export default function MachineCard({ machine, online, ai, pi, burst }: Props) {
         ai={ai}
         id={`wake_headless:${machine.key}`}
         label="Headless"
-        tone="action"
-        className="sub"
+        tone="go"
         onTap={() => act("wake", "headless")}
       />
     );
@@ -92,49 +92,38 @@ export default function MachineCard({ machine, online, ai, pi, burst }: Props) {
     const b = row.button;
     secondary =
       b.kind === "busy" ? (
-        <button className="btn busy sub" disabled>
-          {b.label}
-        </button>
+        <BusyButton label={b.label} />
       ) : (
         <ActionButton
           ai={ai}
           id={`${b.kind}:${machine.key}`}
           label={b.label}
-          tone={b.kind === "guistop" ? "danger" : "action"}
-          className="sub"
+          tone={b.kind === "guistop" ? "neutral" : "go"}
           onTap={() => gui(b.kind === "guistop" ? "stop" : "start")}
         />
       );
   }
 
   const main = waiting ? (
-    <button className="btn busy" disabled>
-      {target.online ? "Starting…" : "Stopping…"}
-    </button>
+    <BusyButton label={target.online ? "Starting…" : "Stopping…"} />
   ) : online ? (
-    <ActionButton ai={ai} id={`shutdown:${machine.key}`} label="Shut down" tone="danger" onTap={() => act("shutdown")} />
+    <ActionButton ai={ai} id={`shutdown:${machine.key}`} label="Shut down" tone="neutral" onTap={() => act("shutdown")} />
   ) : (
-    <ActionButton ai={ai} id={`wake:${machine.key}`} label="Power on" tone="action" onTap={() => act("wake")} />
+    <ActionButton ai={ai} id={`wake:${machine.key}`} label="Power on" tone="go" onTap={() => act("wake")} />
   );
 
   return (
-    <div>
-      <div className="hud machine">
-        <span className={`diamond big ${waiting ? "amber" : online ? "green" : "grey"}`} />
-        <div className="row-text">
-          <div className="machine-name">{machine.name}</div>
-          <div className={`machine-state ${stateTone}`}>{stateText}</div>
-        </div>
-        {secondary ? (
-          <div className="btn-col">
-            {main}
-            {secondary}
-          </div>
-        ) : (
-          main
-        )}
+    <div className="part row machine">
+      <span className={`dot ${waiting ? "wait" : online ? "online" : "off"}`} />
+      <div className="row-text">
+        <div className="name">{machine.name}</div>
+        <div className={stateTone}>{stateText}</div>
+        <ErrorText ai={ai} card={card} />
       </div>
-      {ai.error?.card === card && <div className="err">{ai.error.text}</div>}
+      <div className="btn-col">
+        {main}
+        {secondary}
+      </div>
     </div>
   );
 }
