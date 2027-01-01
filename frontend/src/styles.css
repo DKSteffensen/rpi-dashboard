@@ -153,6 +153,7 @@ body {
 /* Services */
 .svc { padding: 6px 8px 6px 12px; min-height: 56px; border-top: 1px solid var(--line); }
 .svc:first-child { border-top-color: transparent; }
+.svc .open { display: inline-flex; align-items: center; justify-content: center; min-width: 72px; text-decoration: none; }
 
 /* Buttons: cyan = action, red = destructive (two taps), filled red = armed, amber = pending */
 .btn {
