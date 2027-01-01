@@ -1,4 +1,4 @@
-"""Music apps (ACE Music, YuE2): readiness, Open link, conflicts, and the mock's version of them."""
+"""Web apps (Chatterbox, ACE Music, YuE2): readiness, Open link, conflicts, and the mock's version of them."""
 import time
 import unittest
 from unittest import mock
@@ -24,6 +24,13 @@ class Status(unittest.TestCase):
         self.assertEqual(service(raw(), "ace-music"), {
             "id": "ace-music", "label": "ACE Music", "gpu": "5070", "state": "active", "readiness": "ready",
             "url": "https://bs.example.ts.net:23765/", "conflicts": ["yue2-groove"]})
+
+    def test_chatterbox_is_plain_http_and_stops_nothing(self):
+        r = {"gpus": [], "units": {"chatterbox": "active"}, "readiness": {"chatterbox": "ready"}, "host": "bs.example.ts.net"}
+        s = service(r, "chatterbox")
+        self.assertEqual((s["url"], s["conflicts"]), ("http://bs.example.ts.net:8004/", []))
+        s = service({**r, "readiness": {"chatterbox": "warming"}}, "chatterbox")
+        self.assertEqual((s["readiness"], s["url"]), ("warming", None))
 
     def test_no_url_until_ready(self):
         for r in ("warming", "failed"):
@@ -51,7 +58,7 @@ class Status(unittest.TestCase):
             self.assertEqual((s["state"], s["readiness"], s["url"]), ("active", None, None), bad)
 
     def test_other_services_keep_their_shape(self):
-        self.assertEqual(set(service(raw(), "chatterbox")), {"id", "label", "gpu", "state"})
+        self.assertEqual(set(service(raw(), "comfyui@2070")), {"id", "label", "gpu", "state"})
 
     def test_conflicts_are_mutual_and_known(self):
         by_id = {u["id"]: u for u in config.UNITS}
