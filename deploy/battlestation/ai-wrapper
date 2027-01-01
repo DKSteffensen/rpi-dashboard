@@ -28,7 +28,7 @@ import time
 UNITS = ("llama", "comfyui@5070", "comfyui@2070", "chatterbox", "ace-music", "yue2-groove")
 # Web apps whose unit is active before the app can be used: (loopback port, path that answers
 # {"readiness": ...}, or None when accepting a connection is enough).
-APPS = {"ace-music": (23765, "/api/info"), "yue2-groove": (7860, None)}
+APPS = {"chatterbox": (8004, None), "ace-music": (23765, "/api/info"), "yue2-groove": (7860, None)}
 GUI_SCRIPT = "/usr/local/sbin/dashboard-gui"  # root-owned; the sudoers rule allows exactly start/stop
 QUERY_TIMEOUT = 2  # each nvidia-smi / systemctl / tailscale query
 APP_TIMEOUT = 0.5  # one readiness question on loopback, in total
