@@ -1,8 +1,9 @@
 """Background status poller: the only thing that probes machines.
 
-One daemon thread keeps an in-memory cache that /api/status reads. Assumes a
-single-process server: under a multi-process server every worker would run its
-own poller and cache.
+One daemon thread keeps an in-memory cache that /api/status reads. Request
+threads only call snapshot() and burst(), which take the lock. Assumes one
+process: under a multi-process server every worker would run its own poller and
+cache.
 
 Scheduling uses time.monotonic(); the Pi has no RTC and its wall clock jumps
 when NTP syncs after boot. Only checked_at (shown to clients) is wall-clock.

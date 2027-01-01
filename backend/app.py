@@ -1,8 +1,11 @@
 import json
 import logging
 import os
+import socketserver
 import subprocess
+import threading
 import time
+import wsgiref.simple_server
 
 from bottle import Bottle, HTTPError, HTTPResponse, request, response, static_file
 
@@ -19,6 +22,10 @@ log = logging.getLogger("app")
 app = Bottle()
 DIST = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
 poller = Poller(commands.probe, commands.MACHINES)
+# Requests run in threads. Wake and shutdown of the same machine still run one at a
+# time, so a failing wake can't clear the boot flag of a later one. Status and the
+# boot claim never take these locks: they must answer while a shutdown is slow.
+_action_locks = {key: threading.Lock() for key in commands.MACHINES}
 
 
 def read_commit() -> str:
@@ -122,17 +129,18 @@ def wake(key):
         return _json_error(400, "bad mode")
     if mode == "headless" and not commands.MACHINES[key]["headless"]:
         return _json_error(400, "headless not supported")
-    now = time.monotonic()
-    # The flag is set before the WoL packet, so a fast boot can't miss it.
-    bootflag.set_mode(key, mode, now)
-    try:
-        commands.wake(key)
-    except Exception as e:
-        bootflag.set_mode(key, "desktop", now)
-        response.status = 500
-        return {"ok": False, "error": str(e)}
-    poller.burst(key)
-    return {"ok": True}
+    with _action_locks[key]:
+        now = time.monotonic()
+        # The flag is set before the WoL packet, so a fast boot can't miss it.
+        bootflag.set_mode(key, mode, now)
+        try:
+            commands.wake(key)
+        except Exception as e:
+            bootflag.set_mode(key, "desktop", now)
+            response.status = 500
+            return {"ok": False, "error": str(e)}
+        poller.burst(key)
+        return {"ok": True}
 
 
 @app.post("/api/boot/<key>")
@@ -150,13 +158,14 @@ def boot(key):
 def shutdown(key):
     if key not in commands.MACHINES:
         raise HTTPError(404, "unknown machine")
-    try:
-        commands.shutdown(key)
-        poller.burst(key)
-        return {"ok": True}
-    except Exception as e:
-        response.status = 500
-        return {"ok": False, "error": str(e)}
+    with _action_locks[key]:
+        try:
+            commands.shutdown(key)
+            poller.burst(key)
+            return {"ok": True}
+        except Exception as e:
+            response.status = 500
+            return {"ok": False, "error": str(e)}
 
 
 # ---- Static files (frontend build) -------------------------------------
@@ -178,7 +187,11 @@ def root_files(filename):
     return static_file(filename, root=DIST)
 
 
-if __name__ == "__main__":
+class ThreadingWSGIServer(socketserver.ThreadingMixIn, wsgiref.simple_server.WSGIServer):
+    daemon_threads = True
+
+
+def main():
     reloader = commands.ENV == "dev"
     # With the reloader, Bottle re-runs this script in a child (BOTTLE_CHILD=true)
     # that serves; the parent only watches files. Start the poller in the server only.
@@ -189,10 +202,17 @@ if __name__ == "__main__":
     # Default: loopback only, Caddy on the same machine is the entry point.
     # Staging on p53/dashboard sets DASHBOARD_HOST=0.0.0.0 so Caddy on the Pi
     # can reach it over the LAN.
+    # One process with threads: a slow SSH shutdown doesn't block other requests.
     app.run(
+        server="wsgiref",
+        server_class=ThreadingWSGIServer,
         host=os.environ.get("DASHBOARD_HOST", "127.0.0.1"),
         port=int(os.environ.get("DASHBOARD_PORT", "5000")),
         debug=False,
         reloader=reloader,
         quiet=commands.ENV != "dev",
     )
+
+
+if __name__ == "__main__":
+    main()

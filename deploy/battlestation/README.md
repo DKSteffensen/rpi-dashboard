@@ -19,8 +19,6 @@ git -C /mnt/Development/Projects/Web/rpi-dashboard fetch origin main
 git -C /mnt/Development/Projects/Web/rpi-dashboard worktree add --detach /tmp/rpi-main origin/main
 ```
 
-When you are done with this section: `git -C /mnt/Development/Projects/Web/rpi-dashboard worktree remove /tmp/rpi-main`.
-
 ### 1. Root files (sudo, Daniel)
 
 One paste. It backs up anything it would overwrite (nothing is expected), installs the six files, checks the sudoers file with `visudo -cf` before it goes into `/etc/sudoers.d` (stops if the check fails), and reloads systemd. Nothing starts or stops now: the units only run at the next boot.
@@ -68,6 +66,8 @@ setsid -w sudo -n -l /usr/local/sbin/dashboard-gui start </dev/null; echo "exit 
 Expected, twice: `/usr/local/sbin/dashboard-gui start` and `exit 0`, with no password prompt. The second line runs without a terminal, like the wrapper under sshd.
 
 Send back: the output of both blocks.
+
+Clean up the copy afterwards (not before: the install block reads from it): `git -C /mnt/Development/Projects/Web/rpi-dashboard worktree remove /tmp/rpi-main`.
 
 ### 2. Wrapper (no sudo)
 
