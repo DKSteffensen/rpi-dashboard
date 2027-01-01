@@ -1,162 +1,221 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { postLab } from "./api";
-import { modelBoxMessage, modelLabel, needsTwoTaps, panelState, runningModels, serviceLine, startStops, type PiView } from "./logic";
-import type { ActionResult, AiStatus, Gpu, Model, Service } from "./types";
+import {
+  errorText,
+  gpuView,
+  groupServices,
+  modelDetail,
+  modelLabel,
+  modelPart,
+  needsTwoTaps,
+  panelState,
+  serviceLine,
+  startStops,
+  type PanelState,
+  type PiView,
+} from "./logic";
+import type { ActionResult, AiStatus, Gpu, Service } from "./types";
 import type { AiControls, TapOutcome } from "./useAiStatus";
 
 type Props = { ai: AiControls; pi: PiView; burst: () => void };
 
-export function outcome(r: ActionResult): TapOutcome {
-  return r.ok ? { ok: true } : { ok: false, text: r.detail ? `${r.error}: ${r.detail}` : r.error };
+/** what is the action in plain words, as in "Failed to <what>". */
+export function outcome(what: string, r: ActionResult): TapOutcome {
+  return r.ok ? { ok: true } : { ok: false, text: errorText(what, r) };
 }
 
-/** An action button with the shared look: cyan action, red destructive, red filled when armed, amber while pending. */
+/**
+ * An action button. go is lime (start, open, power on), neutral is everything that needs two taps
+ * and turns red only while armed. bare drops the frame at rest (the Start buttons in the list).
+ */
 export function ActionButton(props: {
   ai: AiControls;
   id: string;
   label: string;
-  tone: "action" | "danger";
+  tone: "go" | "neutral";
+  bare?: boolean;
   disabled?: boolean;
-  className?: string;
   onTap: () => void;
 }) {
   const { ai, id } = props;
   const pending = ai.pending.has(id);
   const armed = ai.armedId === id;
-  const cls = pending ? "busy" : armed ? "armed" : props.tone;
+  const cls = pending ? "busy" : armed ? "armed" : `${props.tone}${props.bare ? " bare" : ""}`;
   return (
-    <button className={`btn ${cls}${props.className ? ` ${props.className}` : ""}`} disabled={props.disabled || pending} onClick={props.onTap}>
+    <button className={`btn ${cls}`} disabled={props.disabled || pending} onClick={props.onTap}>
       {pending ? "Working…" : armed ? "Confirm" : props.label}
     </button>
   );
 }
 
-function ErrorLine({ ai, card }: { ai: AiControls; card: string }) {
-  return ai.error?.card === card ? <div className="err">{ai.error.text}</div> : null;
-}
-
-function Notice({ title, text, tone }: { title: string; text: string; tone?: "amber" }) {
+export function BusyButton({ label }: { label: string }) {
   return (
-    <div className="hud notice">
-      <div className={`notice-title ${tone ?? ""}`}>{title}</div>
-      <div className="notice-text">{text}</div>
-    </div>
+    <button className="btn busy" disabled>
+      {label}
+    </button>
   );
 }
 
+/** The last failed action, if it belongs to this row or part. */
+export function ErrorText({ ai, card }: { ai: AiControls; card: string }) {
+  return ai.error?.card === card ? (
+    <div className="error" role="alert">
+      {ai.error.text}
+    </div>
+  ) : null;
+}
+
+const NOTICES: Record<Exclude<PanelState, "PANEL">, { title: string; text: string; wait?: boolean }> = {
+  CHECKING: { title: "Checking", text: "Waiting for status." },
+  OFFLINE: { title: "Battlestation is off", text: "Power it on under Machines to use the AI tools." },
+  LAB_UNREACHABLE: { title: "Lab unreachable", text: "Can't reach the lab service on P53. Retrying.", wait: true },
+  NOT_READY: { title: "Not ready", text: "Battlestation is on but not answering yet. Retrying.", wait: true },
+};
+
 export default function AiPanel({ ai, pi, burst }: Props) {
   const state = panelState(pi, ai.lab);
+  let content: ReactNode;
+  if (state === "PANEL" && ai.lab.kind === "ok") {
+    content = <Parts ai={ai} status={ai.lab.status} burst={burst} />;
+  } else {
+    const n = NOTICES[state === "PANEL" ? "CHECKING" : state];
+    content = (
+      <div className="part note">
+        <div className={`name ${n.wait ? "wait" : ""}`}>{n.title}</div>
+        <div className="muted">{n.text}</div>
+      </div>
+    );
+  }
   return (
-    <section className="section ai">
-      <h2 className="section-title">[ AI CORE · BATTLESTATION ]</h2>
-      {state === "CHECKING" && <Notice title="CHECKING" text="Waiting for status…" />}
-      {state === "OFFLINE" && <Notice title="OFFLINE" text="Battlestation is off. Power it on under MACHINES to use AI." />}
-      {state === "LAB_UNREACHABLE" && (
-        <Notice title="LAB UNREACHABLE" tone="amber" text="Can't reach the lab service on P53. Retrying." />
-      )}
-      {state === "NOT_READY" && (
-        <Notice title="NOT READY" tone="amber" text="Battlestation is on but not answering yet. Retrying." />
-      )}
-      {state === "PANEL" && ai.lab.kind === "ok" && <Panel ai={ai} status={ai.lab.status} burst={burst} />}
+    <section className="ai">
+      <h2>
+        AI core <span className="muted">on Battlestation</span>
+      </h2>
+      <div className={`panel ${state === "PANEL" ? "ai-grid" : ""}`}>{content}</div>
     </section>
   );
 }
 
-function Panel({ ai, status, burst }: { ai: AiControls; status: AiStatus; burst: () => void }) {
+function Parts({ ai, status, burst }: { ai: AiControls; status: AiStatus; burst: () => void }) {
   return (
-    // The wrappers only matter for the desktop grid; on a phone they stack exactly as one column.
-    <div className="stack ai-grid">
-      <div className="stack ai-gpus">
-        {status.gpus.map((g) => (
-          <GpuCard key={g.key} gpu={g} services={status.services} />
-        ))}
-      </div>
-      <div className="stack ai-model">
-        <h3 className="sub-title">MODEL</h3>
-        <ModelBox ai={ai} status={status} burst={burst} />
-      </div>
-      <div className="stack ai-services">
-        <h3 className="sub-title">SERVICES</h3>
-        <Services ai={ai} services={status.services} burst={burst} />
-      </div>
-    </div>
+    <>
+      {status.gpus.length > 0 && (
+        <div className="part gpus">
+          {status.gpus.map((g) => (
+            <GpuRow key={g.key} gpu={g} services={status.services} />
+          ))}
+        </div>
+      )}
+      <ModelRows ai={ai} status={status} burst={burst} />
+      <Services ai={ai} services={status.services} burst={burst} />
+    </>
   );
 }
 
-function GpuCard({ gpu, services }: { gpu: Gpu; services: Service[] }) {
-  const pct = gpu.vram_total_mib > 0 ? Math.min(100, (100 * gpu.vram_used_mib) / gpu.vram_total_mib) : 0;
-  const labels = gpu.units.map((u) => services.find((s) => s.id === u)?.label ?? u);
-  let usedBy = labels.length > 0 ? "▸ IN USE BY: " + labels.join(", ") : "";
-  if (gpu.other_mib > 0) usedBy = (usedBy ? usedBy + ", " : "▸ IN USE BY: ") + `other ${gpu.other_mib} MiB`;
-  const idle = usedBy === "";
-  return (
-    <div className="hud gpu">
-      <div className="gpu-head">
-        <span className="name">{gpu.name}</span>
-        <span className="vram">
-          {(gpu.vram_used_mib / 1024).toFixed(1)} / {Math.round(gpu.vram_total_mib / 1024)} GB
-        </span>
-      </div>
-      <div className="bar">
-        <div className="bar-fill" style={{ width: `${pct}%` }} />
-      </div>
-      <div className={`used-by ${idle ? "idle" : ""}`}>{idle ? "▸ IDLE" : usedBy}</div>
-    </div>
-  );
-}
-
-function gpuText(m: Model): string {
-  return modelLabel(m).slice(m.id.length + 3);
-}
-
-function ModelBox({ ai, status, burst }: { ai: AiControls; status: AiStatus; burst: () => void }) {
-  const [picked, setPicked] = useState("");
-  const message = modelBoxMessage(status);
-  const llamaActive = status.services.find((s) => s.id === "llama")?.state === "active";
-  const running = runningModels(status.models);
-  const free = (status.models ?? []).filter((m) => !running.includes(m));
-  const selected = free.some((m) => m.id === picked) ? picked : (free[0]?.id ?? "");
-  const disabled = !llamaActive || running.some((m) => m.state === "loading") || free.length === 0;
-  const card = "model";
-
-  const act = (verb: "load" | "unload", model: string, twoTaps: boolean) =>
-    ai.tap(`${verb}:${model}`, card, twoTaps, async () => outcome(await postLab(`/api/lab/ai/models/${verb}`, { model })), burst);
-
+function GpuRow({ gpu, services }: { gpu: Gpu; services: Service[] }) {
+  const v = gpuView(gpu, services);
   return (
     <div>
-      <div className="hud model">
-        {message !== null ? (
-          <div className={`model-msg ${message === "llama is starting" ? "amber" : message === "llama failed" ? "red" : ""}`}>
-            {message === "llama is stopped" ? "llama is stopped. Start it under Services." : message}
+      <div className="gpu-head">
+        <span className="name">{gpu.name}</span>
+        <span className={v.idle ? "muted" : ""}>{v.text}</span>
+      </div>
+      <div className="bar">
+        <div className={`bar-fill ${v.full ? "full" : ""}`} style={{ width: `${v.pct}%` }} />
+      </div>
+      {v.users && <div className="gpu-users muted">{v.users}</div>}
+    </div>
+  );
+}
+
+/** Start for one service. Shared by its row and the model part's "Start llama": same id, so same pending state. */
+function StartButton(props: {
+  ai: AiControls;
+  service: Service;
+  services: Service[];
+  card: string; // where a failure shows: the place that was tapped
+  label: string;
+  bare?: boolean;
+  burst: () => void;
+}) {
+  const { ai, service, card, burst } = props;
+  const twoTaps = needsTwoTaps("start", null) || startStops(service, props.services).length > 0;
+  return (
+    <ActionButton
+      ai={ai}
+      id={`start:${service.id}`}
+      label={props.label}
+      tone={twoTaps ? "neutral" : "go"}
+      bare={props.bare}
+      onTap={() => ai.tap(`start:${service.id}`, card, twoTaps, () => postService("start", service.id), burst)}
+    />
+  );
+}
+
+async function postService(verb: "start" | "stop", unit: string): Promise<TapOutcome> {
+  return outcome(verb, await postLab(`/api/lab/ai/services/${encodeURIComponent(unit)}/${verb}`, {}));
+}
+
+function ModelRows({ ai, status, burst }: { ai: AiControls; status: AiStatus; burst: () => void }) {
+  const [picked, setPicked] = useState("");
+  const card = "model";
+  const part = modelPart(status);
+  const llama = status.services.find((s) => s.id === "llama");
+  const selected = part.choices.some((m) => m.id === picked) ? picked : (part.choices[0]?.id ?? "");
+  const loadTwoTaps = needsTwoTaps("load", status.models);
+
+  const act = (verb: "load" | "unload", what: string, model: string, twoTaps: boolean) =>
+    ai.tap(
+      `${verb}:${model}`,
+      card,
+      twoTaps,
+      async () => outcome(what, await postLab(`/api/lab/ai/models/${verb}`, { model })),
+      burst,
+    );
+
+  return (
+    <div className="part model">
+      {part.running.map((m) => (
+        <div className="row tall" key={m.id}>
+          <span className={`dot ${m.state === "loading" ? "wait" : m.state === "sleeping" ? "off" : "online"}`} />
+          <div className="row-text">
+            <div className="name">{m.id}</div>
+            <div className={m.state === "loading" ? "wait" : "muted"}>{modelDetail(m, status.gpus)}</div>
           </div>
-        ) : running.length === 0 ? (
-          <div className="model-msg">No model loaded.</div>
-        ) : (
-          running.map((m) => (
-            <div className="row" key={m.id}>
-              <span className={`diamond ${m.state === "loading" ? "amber" : m.state === "sleeping" ? "grey" : "green"}`} />
-              <div className="row-text">
-                <div className="row-label ellipsis">{m.id}</div>
-                <div className="row-sub">
-                  {gpuText(m)} · {m.state === "loading" ? "loading…" : m.state}
-                </div>
-              </div>
-              {m.state === "loading" ? (
-                <button className="btn muted" disabled>
-                  Loading…
-                </button>
-              ) : (
-                <ActionButton ai={ai} id={`unload:${m.id}`} label="Unload" tone="danger" onTap={() => act("unload", m.id, true)} />
-              )}
-            </div>
-          ))
-        )}
-        <label htmlFor="model-select" className="switch-label">
-          SWITCH TO
-        </label>
-        <div className="switch">
-          <select id="model-select" value={selected} disabled={disabled} onChange={(e) => setPicked(e.target.value)}>
-            {free.map((m) => (
+          {m.state === "loading" ? (
+            <BusyButton label="Loading…" />
+          ) : (
+            <ActionButton
+              ai={ai}
+              id={`unload:${m.id}`}
+              label="Unload"
+              tone="neutral"
+              onTap={() => act("unload", "unload", m.id, needsTwoTaps("unload", status.models))}
+            />
+          )}
+        </div>
+      ))}
+      {part.reason !== null && (
+        <div className="row tall">
+          <span className={`dot ${part.tone}`} />
+          <div className="row-text">
+            <div className="name">No model</div>
+            <div className={part.tone}>{part.reason}</div>
+          </div>
+          {part.startLlama && llama && (
+            <StartButton ai={ai} service={llama} services={status.services} card={card} label="Start llama" burst={burst} />
+          )}
+        </div>
+      )}
+      {part.choices.length > 0 && (
+        <div className="pick">
+          <select
+            aria-label={part.verb === "Switch" ? "Model to switch to" : "Model to load"}
+            value={selected}
+            disabled={part.locked}
+            onChange={(e) => setPicked(e.target.value)}
+          >
+            {part.choices.map((m) => (
               <option key={m.id} value={m.id}>
                 {modelLabel(m)}
               </option>
@@ -165,63 +224,72 @@ function ModelBox({ ai, status, burst }: { ai: AiControls; status: AiStatus; bur
           <ActionButton
             ai={ai}
             id={`load:${selected}`}
-            label="Load"
-            tone={needsTwoTaps("load", status.models) ? "danger" : "action"}
-            disabled={disabled}
-            onTap={() => act("load", selected, needsTwoTaps("load", status.models))}
+            label={part.verb}
+            tone={loadTwoTaps ? "neutral" : "go"}
+            disabled={part.locked}
+            onTap={() => act("load", part.verb.toLowerCase(), selected, loadTwoTaps)}
           />
         </div>
-      </div>
-      <ErrorLine ai={ai} card={card} />
+      )}
+      <ErrorText ai={ai} card={card} />
     </div>
   );
 }
 
 function Services({ ai, services, burst }: { ai: AiControls; services: Service[]; burst: () => void }) {
-  const card = "services";
-  const act = (verb: "start" | "stop", unit: string, twoTaps: boolean) =>
-    ai.tap(`${verb}:${unit}`, card, twoTaps, async () => outcome(await postLab(`/api/lab/ai/services/${encodeURIComponent(unit)}/${verb}`, {})), burst);
-
   return (
-    <div>
-      <div className="hud services">
-        {services.map((s) => {
-          const stops = startStops(s, services);
-          const startTwoTaps = needsTwoTaps("start", null) || stops.length > 0;
-          // While a Start that stops another app waits for its second tap, the row says what stops.
-          const warn = stops.length > 0 && ai.armedId === `start:${s.id}`;
-          const line = warn ? { text: `STOPS ${stops.map((o) => o.label).join(", ")}`, tone: "red" } : serviceLine(s);
-          return (
-            <div className="row svc" key={s.id}>
-              <span className={`diamond ${line.tone}`} />
-              <div className="row-text">
-                <div className="row-label">{s.label}</div>
-                <div className={`row-sub ${line.tone === "red" ? "red" : ""}`}>{line.text}</div>
-              </div>
-              {s.state === "active" && s.url && (
-                <a className="btn action open" href={s.url} target="_blank" rel="noreferrer">
-                  Open
-                </a>
-              )}
-              {s.state === "active" && <ActionButton ai={ai} id={`stop:${s.id}`} label="Stop" tone="danger" onTap={() => act("stop", s.id, needsTwoTaps("stop", null))} />}
-              {(s.state === "inactive" || s.state === "failed") && (
-                <ActionButton ai={ai} id={`start:${s.id}`} label="Start" tone={startTwoTaps ? "danger" : "action"} onTap={() => act("start", s.id, startTwoTaps)} />
-              )}
-              {s.state === "activating" && (
-                <button className="btn muted" disabled>
-                  Starting…
-                </button>
-              )}
-              {s.state === "deactivating" && (
-                <button className="btn muted" disabled>
-                  Stopping…
-                </button>
-              )}
-            </div>
-          );
-        })}
+    // Headings and rows are siblings with stable keys, so a row that changes group is moved, not rebuilt.
+    <div className="part services">
+      {groupServices(services).flatMap((g) => [
+        <h3 key={g.title} className="muted">
+          {g.title}
+        </h3>,
+        ...g.services.map((s) => <ServiceRow key={s.id} ai={ai} service={s} services={services} burst={burst} />),
+      ])}
+    </div>
+  );
+}
+
+function ServiceRow({ ai, service: s, services, burst }: { ai: AiControls; service: Service; services: Service[]; burst: () => void }) {
+  const card = `service:${s.id}`;
+  const failed = ai.error?.card === card;
+  const line = serviceLine(s);
+  const stops = startStops(s, services);
+  // While a Start that stops another app waits for its second tap, the row says what stops.
+  const warn = stops.length > 0 && ai.armedId === `start:${s.id}`;
+  const text = warn ? `Stops ${stops.map((o) => o.label).join(", ")}` : line.text;
+  const tone = warn ? "error" : line.tone;
+  const startable = s.state === "inactive" || s.state === "failed";
+  const openable = s.state === "active" && !!s.url;
+  // Open and Stop leave little room beside the name, so the error then gets its own full-width line.
+  const error = <ErrorText ai={ai} card={card} />;
+  return (
+    <div className={`row ${failed && openable ? "error-below" : ""}`}>
+      <span className={`dot ${failed && startable ? "error" : tone}`} />
+      <div className="row-text">
+        <div className={`name ${startable || s.state === "unknown" ? "muted" : ""}`}>{s.label}</div>
+        {/* After a failed Start the error says more than the plain "Failed" state. */}
+        {text && !(failed && s.state === "failed") && <div className={tone}>{text}</div>}
+        {!openable && error}
       </div>
-      <ErrorLine ai={ai} card={card} />
+      {openable && (
+        <a className="btn go" href={s.url!} target="_blank" rel="noreferrer">
+          Open
+        </a>
+      )}
+      {s.state === "active" && (
+        <ActionButton
+          ai={ai}
+          id={`stop:${s.id}`}
+          label="Stop"
+          tone="neutral"
+          onTap={() => ai.tap(`stop:${s.id}`, card, needsTwoTaps("stop", null), () => postService("stop", s.id), burst)}
+        />
+      )}
+      {startable && <StartButton ai={ai} service={s} services={services} card={card} label="Start" bare burst={burst} />}
+      {s.state === "activating" && <BusyButton label="Starting…" />}
+      {s.state === "deactivating" && <BusyButton label="Stopping…" />}
+      {openable && error}
     </div>
   );
 }
