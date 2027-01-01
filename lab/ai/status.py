@@ -67,6 +67,6 @@ def _service(unit, state, raw=None):
     s["readiness"] = readiness if readiness in READINESS else None
     host = (raw or {}).get("host")
     usable = s["readiness"] == "ready" and isinstance(host, str) and HOST.fullmatch(host)
-    s["url"] = f"https://{host}:{unit['port']}/" if usable else None
-    s["conflicts"] = list(unit["conflicts"])
+    s["url"] = f"{unit.get('scheme', 'https')}://{host}:{unit['port']}/" if usable else None
+    s["conflicts"] = list(unit.get("conflicts", ()))
     return s

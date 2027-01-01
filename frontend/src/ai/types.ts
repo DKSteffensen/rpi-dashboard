@@ -25,7 +25,7 @@ export interface Service {
   label: string; // "ComfyUI 5070"
   gpu: GpuKey | null; // llama: null
   state: "active" | "inactive" | "activating" | "deactivating" | "failed" | "unknown";
-  // Web apps only (ACE Music, YuE2); absent for the others.
+  // Web apps only (Chatterbox, ACE Music, YuE2); absent for the others.
   readiness?: "ready" | "warming" | "failed" | null; // while active; null = not known
   url?: string | null; // where to open the app, once it is ready
   conflicts?: UnitId[]; // units that stop when this one starts

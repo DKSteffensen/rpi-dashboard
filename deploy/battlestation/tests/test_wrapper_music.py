@@ -120,12 +120,16 @@ class Music(unittest.TestCase):
         self.assertEqual(self.status({"ace-music": ["active", ""]})["readiness"], {})
         self.assertLess(time.monotonic() - t, 3)
 
+    def test_chatterbox_ready_when_listening(self):
+        self.assertEqual(self.status({"chatterbox": ["active", ""]})["readiness"], {"chatterbox": "ready"})
+        self.assertEqual(self.paths, [])  # no page is fetched
+
     def test_not_listening_yet_is_warming(self):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             free = s.getsockname()[1]
-        out = self.status({"yue2-groove": ["active", ""]}, port=free)
-        self.assertEqual(out["readiness"], {"yue2-groove": "warming"})
+        for unit in ("yue2-groove", "chatterbox"):
+            self.assertEqual(self.status({unit: ["active", ""]}, port=free)["readiness"], {unit: "warming"})
 
     def test_host(self):
         self.assertEqual(self.status({"ace-music": ["active", ""]})["host"], "bs.example.ts.net")
