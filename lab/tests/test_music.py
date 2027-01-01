@@ -8,7 +8,7 @@ from ai import mock as m
 from ai import status as st
 
 T = "2027-01-01T00:00:00Z"
-FAST = 0.2
+FAST = 0.5
 
 
 def service(raw, unit):
@@ -44,6 +44,11 @@ class Status(unittest.TestCase):
         for r in ({"gpus": [], "units": {"ace-music": "active"}}, None):
             s = service(r, "ace-music")
             self.assertEqual((s["readiness"], s["url"]), (None, None))
+
+    def test_malformed_readiness_does_not_break_the_status(self):
+        for bad in (["x"], "ready", 5, {"ace-music": ["ready"]}):
+            s = service({**raw(), "readiness": bad}, "ace-music")
+            self.assertEqual((s["state"], s["readiness"], s["url"]), ("active", None, None), bad)
 
     def test_other_services_keep_their_shape(self):
         self.assertEqual(set(service(raw(), "chatterbox")), {"id", "label", "gpu", "state"})

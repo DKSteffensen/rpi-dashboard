@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { postLab } from "./api";
-import { modelBoxMessage, modelLabel, needsTwoTaps, panelState, runningModels, serviceLine, startStopsOther, type PiView } from "./logic";
+import { modelBoxMessage, modelLabel, needsTwoTaps, panelState, runningModels, serviceLine, startStops, type PiView } from "./logic";
 import type { ActionResult, AiStatus, Gpu, Model, Service } from "./types";
 import type { AiControls, TapOutcome } from "./useAiStatus";
 
@@ -186,8 +186,11 @@ function Services({ ai, services, burst }: { ai: AiControls; services: Service[]
     <div>
       <div className="hud services">
         {services.map((s) => {
-          const line = serviceLine(s);
-          const startTwoTaps = needsTwoTaps("start", null) || startStopsOther(s, services);
+          const stops = startStops(s, services);
+          const startTwoTaps = needsTwoTaps("start", null) || stops.length > 0;
+          // While a Start that stops another app waits for its second tap, the row says what stops.
+          const warn = stops.length > 0 && ai.armedId === `start:${s.id}`;
+          const line = warn ? { text: `STOPS ${stops.map((o) => o.label).join(", ")}`, tone: "red" } : serviceLine(s);
           return (
             <div className="row svc" key={s.id}>
               <span className={`diamond ${line.tone}`} />

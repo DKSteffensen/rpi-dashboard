@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 WRAPPER = os.path.join(os.path.dirname(__file__), "..", "ai-wrapper")
@@ -42,12 +43,21 @@ class Music(unittest.TestCase):
                 f.write(STUB.format(py=sys.executable))
             os.chmod(p, os.stat(p).st_mode | stat.S_IEXEC)
         self.answer = (200, b'{"readiness": "ready"}')
+        self.trickle = False
         self.paths = []
         test = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 test.paths.append(self.path)
+                if test.trickle:  # a byte now and then, so no single read times out
+                    try:
+                        for c in b"HTTP/1.0 200 OK\r\nX: " + b"x" * 40:
+                            self.wfile.write(bytes([c]))
+                            time.sleep(0.2)
+                    except OSError:
+                        pass
+                    return
                 self.send_response(test.answer[0])
                 self.end_headers()
                 self.wfile.write(test.answer[1])
@@ -78,19 +88,37 @@ class Music(unittest.TestCase):
         for answer, expected in (((200, b'{"readiness": "ready"}'), "ready"),
                                  ((200, b'{"readiness": "warming"}'), "warming"),
                                  ((200, b'{"readiness": "failed"}'), "failed"),
-                                 ((200, b'{"readiness": ["x"]}'), "warming"),
-                                 ((200, b"[]"), "warming"), ((200, b"not json"), "warming"),
-                                 ((200, b"\xff\xfe\xfa"), "warming"), ((503, b"{}"), "warming")):
+                                 ((200, b'{"readiness": "cold"}'), "ready"),
+                                 ((200, b'{"readiness": "profiling"}'), "ready"),
+                                 ((503, b"{}"), "warming"),
+                                 ((200, b'{"readiness": ["x"]}'), None), ((200, b'{"readiness": {}}'), None),
+                                 ((200, b'{"readiness": "new"}'), None), ((200, b"{}"), None),
+                                 ((200, b"[]"), None), ((200, b"not json"), None),
+                                 ((200, b"\xff\xfe\xfa"), None)):
             with self.subTest(answer=answer):
                 self.answer = answer
                 out = self.status({"ace-music": ["active", ""]})
-                self.assertEqual(out["readiness"], {"ace-music": expected})
+                self.assertEqual(out["readiness"], {"ace-music": expected} if expected else {})
+                self.assertEqual(out["host"], "bs.example.ts.net" if expected == "ready" else None)
                 self.assertEqual(self.paths[-1], "/api/info")
 
-    def test_yue2_ready_on_200(self):
-        self.answer = (200, b"<html>")
-        self.assertEqual(self.status({"yue2-groove": ["active", ""]})["readiness"], {"yue2-groove": "ready"})
-        self.assertEqual(self.paths, ["/"])
+    def test_yue2_ready_when_listening(self):
+        # Accepts but never answers, like a server busy with a song.
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            s.listen()
+            out = self.status({"yue2-groove": ["active", ""]}, port=s.getsockname()[1])
+        self.assertEqual(out["readiness"], {"yue2-groove": "ready"})
+
+    def test_slow_app_is_not_called_warming_and_keeps_to_the_limit(self):
+        with socket.socket() as s:  # accepts, never answers
+            s.bind(("127.0.0.1", 0))
+            s.listen()
+            self.assertEqual(self.status({"ace-music": ["active", ""]}, port=s.getsockname()[1])["readiness"], {})
+        self.trickle = True
+        t = time.monotonic()
+        self.assertEqual(self.status({"ace-music": ["active", ""]})["readiness"], {})
+        self.assertLess(time.monotonic() - t, 3)
 
     def test_not_listening_yet_is_warming(self):
         with socket.socket() as s:
@@ -111,9 +139,9 @@ class Music(unittest.TestCase):
 
     def test_queued_start_is_activating(self):
         out = self.status({"ace-music": ["inactive", "1592"], "yue2-groove": ["deactivating", "1619"],
-                           "llama": ["inactive", "0"]})
-        self.assertEqual((out["units"]["ace-music"], out["units"]["yue2-groove"], out["units"]["llama"]),
-                         ("activating", "deactivating", "inactive"))
+                           "llama": ["inactive", "0"], "chatterbox": ["failed", "9"]})
+        self.assertEqual((out["units"]["ace-music"], out["units"]["yue2-groove"], out["units"]["llama"],
+                          out["units"]["chatterbox"]), ("activating", "deactivating", "inactive", "activating"))
 
 
 if __name__ == "__main__":

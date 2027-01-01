@@ -6,8 +6,9 @@ Installed as ~/.local/bin/ai-wrapper and called by sshd via the authorized_keys
     status              -> one JSON object {"gpus": [...], "units": {...}, "gui": <state>,
                            "readiness": {...}, "host": <name or null>}, exit 0
                            (gui: ActiveState of display-manager.service, or "unknown";
-                           readiness: "ready" | "warming" | "failed" per running web app;
-                           host: this machine's tailnet name, only looked up while one runs)
+                           readiness: "ready" | "warming" | "failed" per running web app,
+                           left out when it can't be told;
+                           host: this machine's tailnet name, only looked up when one is ready)
     start <unit>        -> systemctl --user --no-block start <unit>.service
     stop <unit>         -> systemctl --user --no-block stop <unit>.service
     gui start           -> sudo -n /usr/local/sbin/dashboard-gui start   (v0.3)
@@ -21,14 +22,16 @@ import os
 import pwd
 import subprocess
 import sys
+import threading
 import time
 
 UNITS = ("llama", "comfyui@5070", "comfyui@2070", "chatterbox", "ace-music", "yue2-groove")
-# Web apps whose unit is active before the app can be used: (loopback port, path to ask).
-APPS = {"ace-music": (23765, "/api/info"), "yue2-groove": (7860, "/")}
+# Web apps whose unit is active before the app can be used: (loopback port, path that answers
+# {"readiness": ...}, or None when accepting a connection is enough).
+APPS = {"ace-music": (23765, "/api/info"), "yue2-groove": (7860, None)}
 GUI_SCRIPT = "/usr/local/sbin/dashboard-gui"  # root-owned; the sudoers rule allows exactly start/stop
 QUERY_TIMEOUT = 2  # each nvidia-smi / systemctl / tailscale query
-APP_TIMEOUT = 0.5  # one readiness question on loopback (answers in about 1 ms)
+APP_TIMEOUT = 0.5  # one readiness question on loopback, in total
 ACTION_TIMEOUT = 8  # start / stop / gui
 STATUS_BUDGET = 4.5  # status gives up on further queries after this (lab waits 6 s)
 
@@ -84,24 +87,37 @@ def unit_of(pid):
     return None
 
 
-def readiness(unit, timeout):
-    """"ready", "warming" (not answering yet, or says so) or "failed", for a running unit in APPS."""
+def ask_app(unit, timeout):
+    """"ready", "warming" or "failed" for a running unit in APPS, or None if it can't be told."""
     port, path = APPS[unit]
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
+        conn.connect()
+        if path is None:
+            return "ready"  # listening is enough, and asking for the page would be slow during a song
         conn.request("GET", path)
         resp = conn.getresponse()
         if resp.status != 200:
             return "warming"
-        if unit != "ace-music":
-            return "ready"
-        # ACE Music answers long before its models are loaded, and says so here.
         said = json.loads(resp.read(65536)).get("readiness")
-        return said if said in ("ready", "failed") else "warming"
-    except (OSError, http.client.HTTPException, ValueError, AttributeError):
-        return "warming"
+        if said in ("cold", "profiling"):
+            return "ready"  # the page works, and "cold" models are loaded again from there
+        return said if said in ("ready", "warming", "failed") else None
+    except ConnectionRefusedError:
+        return "warming"  # not listening yet
+    except (OSError, http.client.HTTPException, ValueError, AttributeError, TypeError):
+        return None  # up but slow or odd: don't claim it is starting again
     finally:
         conn.close()
+
+
+def readiness(unit, timeout):
+    """ask_app with one limit for the whole exchange (a socket timeout only covers each read)."""
+    answer = []
+    t = threading.Thread(target=lambda: answer.append(ask_app(unit, timeout)), daemon=True)
+    t.start()
+    t.join(timeout)
+    return answer[0] if answer else None
 
 
 def status():
@@ -126,8 +142,8 @@ def status():
             unit = props.get("Id", "")
             if unit.endswith(".service") and unit[: -len(".service")] in UNITS and props.get("ActiveState"):
                 state = props["ActiveState"]
-                # A start waiting for a conflicting unit to stop is still "inactive" but has a job queued.
-                if state == "inactive" and props.get("Job", "") not in ("", "0"):
+                # A start waiting for a conflicting unit to stop is still "inactive"/"failed" but has a job queued.
+                if state in ("inactive", "failed") and props.get("Job", "") not in ("", "0"):
                     state = "activating"
                 units[unit[: -len(".service")]] = state
 
@@ -163,8 +179,10 @@ def status():
     for unit in APPS:
         left = deadline - time.monotonic()
         if units[unit] == "active" and left > 0:
-            ready[unit] = readiness(unit, min(APP_TIMEOUT, left))
-    if ready:
+            answer = readiness(unit, min(APP_TIMEOUT, left))
+            if answer:
+                ready[unit] = answer
+    if "ready" in ready.values():
         out = query([os.path.join(BIN, "tailscale"), "status", "--json", "--peers=false"])
         try:
             host = json.loads(out or "{}")["Self"]["DNSName"].rstrip(".") or None

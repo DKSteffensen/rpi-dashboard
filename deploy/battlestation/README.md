@@ -108,7 +108,7 @@ The screen stays black on tty1 (the display manager owns it, even when it was sk
 
 ## Music apps: updated wrapper (no sudo)
 
-Done by Claude when the change shipped (approved by Daniel 2027-01-01). The new wrapper only adds units and keys, so it works with the older lab too and can be installed before the merge. For a reinstall, from a checkout of the repo:
+Installed by Claude on 2027-01-01 (approved by Daniel). The new wrapper only adds units and keys, so it works with the older lab too and can be installed before the merge. For a reinstall, from a checkout of the repo:
 
 ```bash
 cp ~/.local/bin/ai-wrapper ~/.local/bin/ai-wrapper.bak-v03

@@ -62,7 +62,8 @@ def _service(unit, state, raw=None):
     if "port" not in unit:
         return s
     # Web apps only: is the app usable yet, where to open it, and what a start would stop.
-    readiness = ((raw or {}).get("readiness") or {}).get(unit["id"]) if state == "active" else None
+    said = (raw or {}).get("readiness")
+    readiness = said.get(unit["id"]) if state == "active" and isinstance(said, dict) else None
     s["readiness"] = readiness if readiness in READINESS else None
     host = (raw or {}).get("host")
     usable = s["readiness"] == "ready" and isinstance(host, str) and HOST.fullmatch(host)

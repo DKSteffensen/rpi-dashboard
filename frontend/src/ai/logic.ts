@@ -74,9 +74,9 @@ export function needsTwoTaps(action: TwoTapAction, models: Model[] | null): bool
   }
 }
 
-/** True when starting this service would stop another one that is running or on its way up. */
-export function startStopsOther(service: Service, services: Service[]): boolean {
-  return services.some((o) => (service.conflicts ?? []).includes(o.id) && (o.state === "active" || o.state === "activating"));
+/** The running (or starting) services that starting this one would stop. */
+export function startStops(service: Service, services: Service[]): Service[] {
+  return services.filter((o) => (service.conflicts ?? []).includes(o.id) && (o.state === "active" || o.state === "activating"));
 }
 
 /** Text and colour for a service row. A web app can be active without being ready to use. */
