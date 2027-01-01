@@ -3,8 +3,11 @@
 
 Installed as ~/.local/bin/ai-wrapper and called by sshd via the authorized_keys
 `command=` option. Accepts exactly:
-    status              -> one JSON object {"gpus": [...], "units": {...}, "gui": <state>}, exit 0
-                           (gui: ActiveState of display-manager.service, or "unknown")
+    status              -> one JSON object {"gpus": [...], "units": {...}, "gui": <state>,
+                           "readiness": {...}, "host": <name or null>}, exit 0
+                           (gui: ActiveState of display-manager.service, or "unknown";
+                           readiness: "ready" | "warming" | "failed" per running web app;
+                           host: this machine's tailnet name, only looked up while one runs)
     start <unit>        -> systemctl --user --no-block start <unit>.service
     stop <unit>         -> systemctl --user --no-block stop <unit>.service
     gui start           -> sudo -n /usr/local/sbin/dashboard-gui start   (v0.3)
@@ -12,6 +15,7 @@ Installed as ~/.local/bin/ai-wrapper and called by sshd via the authorized_keys
 Exit codes: 0 ok, 1 failed (stderr says why), 2 unknown command or unit.
 No shell anywhere: arguments are matched against a fixed whitelist and passed as a list.
 """
+import http.client
 import json
 import os
 import pwd
@@ -19,9 +23,12 @@ import subprocess
 import sys
 import time
 
-UNITS = ("llama", "comfyui@5070", "comfyui@2070", "chatterbox")
+UNITS = ("llama", "comfyui@5070", "comfyui@2070", "chatterbox", "ace-music", "yue2-groove")
+# Web apps whose unit is active before the app can be used: (loopback port, path to ask).
+APPS = {"ace-music": (23765, "/api/info"), "yue2-groove": (7860, "/")}
 GUI_SCRIPT = "/usr/local/sbin/dashboard-gui"  # root-owned; the sudoers rule allows exactly start/stop
-QUERY_TIMEOUT = 2  # each nvidia-smi / systemctl query
+QUERY_TIMEOUT = 2  # each nvidia-smi / systemctl / tailscale query
+APP_TIMEOUT = 0.5  # one readiness question on loopback (answers in about 1 ms)
 ACTION_TIMEOUT = 8  # start / stop / gui
 STATUS_BUDGET = 4.5  # status gives up on further queries after this (lab waits 6 s)
 
@@ -30,6 +37,8 @@ STATUS_BUDGET = 4.5  # status gives up on further queries after this (lab waits 
 _TEST = "SSH_CONNECTION" not in os.environ
 BIN = os.environ.get("WRAPPER_BIN_DIR", "/usr/bin") if _TEST else "/usr/bin"
 PROC = os.environ.get("WRAPPER_PROC_ROOT", "/proc") if _TEST else "/proc"
+if _TEST and "WRAPPER_APP_PORT" in os.environ:
+    APPS = {u: (int(os.environ["WRAPPER_APP_PORT"]), path) for u, (_, path) in APPS.items()}
 
 
 def child_env():
@@ -75,6 +84,26 @@ def unit_of(pid):
     return None
 
 
+def readiness(unit, timeout):
+    """"ready", "warming" (not answering yet, or says so) or "failed", for a running unit in APPS."""
+    port, path = APPS[unit]
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        conn.request("GET", path)
+        resp = conn.getresponse()
+        if resp.status != 200:
+            return "warming"
+        if unit != "ace-music":
+            return "ready"
+        # ACE Music answers long before its models are loaded, and says so here.
+        said = json.loads(resp.read(65536)).get("readiness")
+        return said if said in ("ready", "failed") else "warming"
+    except (OSError, http.client.HTTPException, ValueError, AttributeError):
+        return "warming"
+    finally:
+        conn.close()
+
+
 def status():
     deadline = time.monotonic() + STATUS_BUDGET
 
@@ -89,14 +118,18 @@ def status():
         return r.stdout if r.returncode == 0 else None
 
     units = {u: "unknown" for u in UNITS}
-    out = query([os.path.join(BIN, "systemctl"), "--user", "show", "-p", "Id", "-p", "ActiveState",
+    out = query([os.path.join(BIN, "systemctl"), "--user", "show", "-p", "Id", "-p", "ActiveState", "-p", "Job",
                  *[u + ".service" for u in UNITS]])
     if out is not None:
         for block in out.split("\n\n"):
             props = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
             unit = props.get("Id", "")
             if unit.endswith(".service") and unit[: -len(".service")] in UNITS and props.get("ActiveState"):
-                units[unit[: -len(".service")]] = props["ActiveState"]
+                state = props["ActiveState"]
+                # A start waiting for a conflicting unit to stop is still "inactive" but has a job queued.
+                if state == "inactive" and props.get("Job", "") not in ("", "0"):
+                    state = "activating"
+                units[unit[: -len(".service")]] = state
 
     gpus = []
     nvsmi = os.path.join(BIN, "nvidia-smi")
@@ -119,14 +152,26 @@ def status():
             if uuid in by_uuid:
                 by_uuid[uuid]["processes"].append({"pid": pid, "used_mib": used, "unit": unit_of(pid)})
 
-    # Last, so a slow call here can only cost the gui value, never the GPU data.
+    # After the GPUs, so a slow call here can only cost the gui value, never the GPU data.
     # System manager (no --user): the display manager is a system unit.
     gui = "unknown"
     out = query([os.path.join(BIN, "systemctl"), "show", "-p", "ActiveState", "--value", "display-manager.service"])
     if out is not None and out.strip():
         gui = out.strip()
 
-    print(json.dumps({"gpus": gpus, "units": units, "gui": gui}))
+    ready, host = {}, None
+    for unit in APPS:
+        left = deadline - time.monotonic()
+        if units[unit] == "active" and left > 0:
+            ready[unit] = readiness(unit, min(APP_TIMEOUT, left))
+    if ready:
+        out = query([os.path.join(BIN, "tailscale"), "status", "--json", "--peers=false"])
+        try:
+            host = json.loads(out or "{}")["Self"]["DNSName"].rstrip(".") or None
+        except (ValueError, KeyError, TypeError, AttributeError):
+            host = None
+
+    print(json.dumps({"gpus": gpus, "units": units, "gui": gui, "readiness": ready, "host": host}))
     sys.exit(0)
 
 

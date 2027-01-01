@@ -106,6 +106,18 @@ The screen stays black on tty1 (the display manager owns it, even when it was sk
 - `boot-mode --dry-run` (as root: `sudo /usr/local/lib/dashboard/boot-mode --dry-run`) asks the Pi and prints what it would decide, without touching the marker. It still uses up a pending headless flag on the Pi.
 - The journal line of every boot: `journalctl -b -u dashboard-boot-mode` shows `boot-mode: headless` or `boot-mode: desktop (<reason>)`.
 
+## Music apps: updated wrapper (no sudo)
+
+Done by Claude when the change shipped (approved by Daniel 2027-01-01). The new wrapper only adds units and keys, so it works with the older lab too and can be installed before the merge. For a reinstall, from a checkout of the repo:
+
+```bash
+cp ~/.local/bin/ai-wrapper ~/.local/bin/ai-wrapper.bak-v03
+install -m 755 deploy/battlestation/ai-wrapper ~/.local/bin/ai-wrapper
+SSH_ORIGINAL_COMMAND=status ~/.local/bin/ai-wrapper | python3 -m json.tool | tail -14
+```
+
+Expected: `units` lists `ace-music` and `yue2-groove`. Roll back: `cp ~/.local/bin/ai-wrapper.bak-v03 ~/.local/bin/ai-wrapper` (the two rows then read UNKNOWN). The Open links need `tailscale serve` on ports 23765 and 7860 (`tailscale serve status`).
+
 ## v0.2 steps
 
 

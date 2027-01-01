@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { postLab } from "./api";
-import { modelBoxMessage, modelLabel, needsTwoTaps, panelState, runningModels, type PiView } from "./logic";
+import { modelBoxMessage, modelLabel, needsTwoTaps, panelState, runningModels, serviceLine, startStopsOther, type PiView } from "./logic";
 import type { ActionResult, AiStatus, Gpu, Model, Service } from "./types";
 import type { AiControls, TapOutcome } from "./useAiStatus";
 
@@ -177,54 +177,46 @@ function ModelBox({ ai, status, burst }: { ai: AiControls; status: AiStatus; bur
   );
 }
 
-const SUB: Record<Service["state"], string> = {
-  active: "RUNNING",
-  inactive: "STOPPED",
-  activating: "STARTING…",
-  deactivating: "STOPPING…",
-  failed: "FAILED",
-  unknown: "UNKNOWN",
-};
-const DOT: Record<Service["state"], string> = {
-  active: "green",
-  inactive: "grey",
-  activating: "amber",
-  deactivating: "amber",
-  failed: "red",
-  unknown: "grey",
-};
-
 function Services({ ai, services, burst }: { ai: AiControls; services: Service[]; burst: () => void }) {
   const card = "services";
-  const act = (verb: "start" | "stop", unit: string) =>
-    ai.tap(`${verb}:${unit}`, card, needsTwoTaps(verb, null), async () => outcome(await postLab(`/api/lab/ai/services/${encodeURIComponent(unit)}/${verb}`, {})), burst);
+  const act = (verb: "start" | "stop", unit: string, twoTaps: boolean) =>
+    ai.tap(`${verb}:${unit}`, card, twoTaps, async () => outcome(await postLab(`/api/lab/ai/services/${encodeURIComponent(unit)}/${verb}`, {})), burst);
 
   return (
     <div>
       <div className="hud services">
-        {services.map((s) => (
-          <div className="row svc" key={s.id}>
-            <span className={`diamond ${DOT[s.state]}`} />
-            <div className="row-text">
-              <div className="row-label">{s.label}</div>
-              <div className={`row-sub ${s.state === "failed" ? "red" : ""}`}>{SUB[s.state]}</div>
+        {services.map((s) => {
+          const line = serviceLine(s);
+          const startTwoTaps = needsTwoTaps("start", null) || startStopsOther(s, services);
+          return (
+            <div className="row svc" key={s.id}>
+              <span className={`diamond ${line.tone}`} />
+              <div className="row-text">
+                <div className="row-label">{s.label}</div>
+                <div className={`row-sub ${line.tone === "red" ? "red" : ""}`}>{line.text}</div>
+              </div>
+              {s.state === "active" && s.url && (
+                <a className="btn action open" href={s.url} target="_blank" rel="noreferrer">
+                  Open
+                </a>
+              )}
+              {s.state === "active" && <ActionButton ai={ai} id={`stop:${s.id}`} label="Stop" tone="danger" onTap={() => act("stop", s.id, needsTwoTaps("stop", null))} />}
+              {(s.state === "inactive" || s.state === "failed") && (
+                <ActionButton ai={ai} id={`start:${s.id}`} label="Start" tone={startTwoTaps ? "danger" : "action"} onTap={() => act("start", s.id, startTwoTaps)} />
+              )}
+              {s.state === "activating" && (
+                <button className="btn muted" disabled>
+                  Starting…
+                </button>
+              )}
+              {s.state === "deactivating" && (
+                <button className="btn muted" disabled>
+                  Stopping…
+                </button>
+              )}
             </div>
-            {s.state === "active" && <ActionButton ai={ai} id={`stop:${s.id}`} label="Stop" tone="danger" onTap={() => act("stop", s.id)} />}
-            {(s.state === "inactive" || s.state === "failed") && (
-              <ActionButton ai={ai} id={`start:${s.id}`} label="Start" tone="action" onTap={() => act("start", s.id)} />
-            )}
-            {s.state === "activating" && (
-              <button className="btn muted" disabled>
-                Starting…
-              </button>
-            )}
-            {s.state === "deactivating" && (
-              <button className="btn muted" disabled>
-                Stopping…
-              </button>
-            )}
-          </div>
-        ))}
+          );
+        })}
       </div>
       <ErrorLine ai={ai} card={card} />
     </div>

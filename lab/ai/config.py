@@ -14,4 +14,8 @@ UNITS = [
     {"id": "comfyui@5070", "label": "ComfyUI 5070", "gpu": "5070"},
     {"id": "comfyui@2070", "label": "ComfyUI 2070", "gpu": "2070"},
     {"id": "chatterbox", "label": "Chatterbox", "gpu": "2070"},
+    # Music apps (2026-12-31). port: where `tailscale serve` shows the app (https, tailnet only).
+    # conflicts: units systemd stops when this one starts (Conflicts= in the unit files).
+    {"id": "ace-music", "label": "ACE Music", "gpu": "5070", "port": 23765, "conflicts": ["yue2-groove"]},
+    {"id": "yue2-groove", "label": "YuE2", "gpu": "5070", "port": 7860, "conflicts": ["ace-music"]},
 ]

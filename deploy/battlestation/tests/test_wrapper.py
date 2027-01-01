@@ -68,7 +68,8 @@ CGROUPS = {
     300: "0::/user.slice/user-1000.slice/user@1000.service/session.slice/plasma-kwin_wayland.service\n",
     # 400 has no /proc entry (exited)
 }
-UNITS = {"llama": "active", "comfyui@5070": "inactive", "comfyui@2070": "activating", "chatterbox": "failed"}
+UNITS = {"llama": "active", "comfyui@5070": "inactive", "comfyui@2070": "activating", "chatterbox": "failed",
+         "ace-music": "inactive", "yue2-groove": "inactive"}
 
 
 class Wrapper(unittest.TestCase):
@@ -121,10 +122,11 @@ class Wrapper(unittest.TestCase):
         self.assertEqual(out["gpus"][1]["processes"], [{"pid": 300, "used_mib": 9, "unit": None},
                                                       {"pid": 400, "used_mib": 12, "unit": None}])
         systemctl = [c for c in self.calls() if c["name"] == "systemctl" and "--user" in c["argv"]]
-        self.assertEqual(len(systemctl), 1)  # all four units in one call
-        self.assertEqual(systemctl[0]["argv"], ["--user", "show", "-p", "Id", "-p", "ActiveState",
+        self.assertEqual(len(systemctl), 1)  # all units in one call
+        self.assertEqual(systemctl[0]["argv"], ["--user", "show", "-p", "Id", "-p", "ActiveState", "-p", "Job",
                                                 "llama.service", "comfyui@5070.service",
-                                                "comfyui@2070.service", "chatterbox.service"])
+                                                "comfyui@2070.service", "chatterbox.service",
+                                                "ace-music.service", "yue2-groove.service"])
         for c in systemctl:
             self.assertIn("--user", c["argv"])
             self.assertEqual(c["xdg"], f"/run/user/{os.getuid()}")

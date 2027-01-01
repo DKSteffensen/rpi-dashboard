@@ -42,7 +42,8 @@ class Defaults(MockBase):
     def test_default_scenario(self):
         raw = m.status()
         self.assertEqual(raw["units"], {"llama": "active", "comfyui@5070": "active",
-                                        "comfyui@2070": "inactive", "chatterbox": "inactive"})
+                                        "comfyui@2070": "inactive", "chatterbox": "inactive",
+                                        "ace-music": "inactive", "yue2-groove": "inactive"})
         self.assertEqual({g["uuid"] for g in raw["gpus"]}, {g["uuid"] for g in config.GPUS})
         run = self.running()
         self.assertEqual(len(run), 1)
