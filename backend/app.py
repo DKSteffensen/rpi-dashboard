@@ -21,6 +21,9 @@ logging.basicConfig(
 log = logging.getLogger("app")
 app = Bottle()
 DIST = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
+# Ask the server every time (a 304 when unchanged). Without it a phone may keep showing the old
+# index.html, and with it the old bundle, after a deploy. Files in assets/ have hashed names.
+REVALIDATE = {"Cache-Control": "no-cache"}
 poller = Poller(commands.probe, commands.MACHINES)
 # Requests run in threads. Wake and shutdown of the same machine still run one at a
 # time, so a failing wake can't clear the boot flag of a later one. Status and the
@@ -172,7 +175,7 @@ def shutdown(key):
 
 @app.route("/")
 def index():
-    return static_file("index.html", root=DIST)
+    return static_file("index.html", root=DIST, headers=REVALIDATE)
 
 
 @app.route("/assets/<filepath:path>")
@@ -184,7 +187,7 @@ def assets(filepath):
 @app.route("/<filename>")
 def root_files(filename):
     """Top-level files such as favicon.ico / vite.svg. Doesn't match /api/* (more segments)."""
-    return static_file(filename, root=DIST)
+    return static_file(filename, root=DIST, headers=REVALIDATE)
 
 
 class ThreadingWSGIServer(socketserver.ThreadingMixIn, wsgiref.simple_server.WSGIServer):
