@@ -13,25 +13,25 @@ const piOn: PiView = { kind: "ok", bsOnline: true };
 const piOff: PiView = { kind: "ok", bsOnline: false };
 
 test("guiRow: all five rows", () => {
-  assert.deepEqual(guiRow("on"), { line: "ONLINE · DESKTOP", tone: "green", button: { label: "Stop GUI", kind: "guistop" } });
-  assert.deepEqual(guiRow("off"), { line: "ONLINE · HEADLESS", tone: "green", button: { label: "Start GUI", kind: "guistart" } });
+  assert.deepEqual(guiRow("on"), { line: "Online, desktop", tone: "online", button: { label: "Stop GUI", kind: "guistop" } });
+  assert.deepEqual(guiRow("off"), { line: "Online, headless", tone: "online", button: { label: "Start GUI", kind: "guistart" } });
   assert.deepEqual(guiRow("starting"), {
-    line: "ONLINE · DESKTOP STARTING",
-    tone: "amber",
+    line: "Online, desktop starting",
+    tone: "wait",
     button: { label: "Starting…", kind: "busy" },
   });
   assert.deepEqual(guiRow("stopping"), {
-    line: "ONLINE · DESKTOP STOPPING",
-    tone: "amber",
+    line: "Online, desktop stopping",
+    tone: "wait",
     button: { label: "Stopping…", kind: "busy" },
   });
-  assert.deepEqual(guiRow("failed"), { line: "ONLINE · DESKTOP FAILED", tone: "red", button: { label: "Start GUI", kind: "guistart" } });
+  assert.deepEqual(guiRow("failed"), { line: "Online, desktop failed", tone: "error", button: { label: "Start GUI", kind: "guistart" } });
 });
 
 test("design 21: bs online, lab gui off -> HEADLESS + Start GUI", () => {
   const g = guiPart(true, piOn, lab({ gui: "off" }));
   assert.equal(g, "off");
-  assert.equal(guiRow(g as "off").line, "ONLINE · HEADLESS");
+  assert.equal(guiRow(g as "off").line, "Online, headless");
   assert.equal(guiRow(g as "off").button.label, "Start GUI");
 });
 

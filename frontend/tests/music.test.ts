@@ -22,10 +22,10 @@ test("starting a music app needs two taps only while the other one is up", () =>
 });
 
 test("row text: active is not the same as ready", () => {
-  assert.deepEqual(serviceLine(svc("ace-music", "active", { readiness: "warming" })), { text: "WARMING UP…", tone: "amber" });
-  assert.deepEqual(serviceLine(svc("ace-music", "active", { readiness: "failed" })), { text: "FAILED", tone: "red" });
-  assert.deepEqual(serviceLine(svc("ace-music", "active", { readiness: "ready" })), { text: "RUNNING", tone: "green" });
-  assert.deepEqual(serviceLine(svc("ace-music", "active", { readiness: null })), { text: "RUNNING", tone: "green" });
-  assert.deepEqual(serviceLine(svc("llama", "active")), { text: "RUNNING", tone: "green" });
-  assert.deepEqual(serviceLine(svc("ace-music", "inactive", { readiness: "warming" })), { text: "STOPPED", tone: "grey" });
+  assert.deepEqual(serviceLine(svc("ace-music", "active", { readiness: "warming" })), { text: "Warming up", tone: "wait" });
+  assert.deepEqual(serviceLine(svc("ace-music", "active", { readiness: "failed" })), { text: "Failed", tone: "error" });
+  assert.deepEqual(serviceLine(svc("ace-music", "active", { readiness: "ready" })), { text: null, tone: "online" });
+  assert.deepEqual(serviceLine(svc("ace-music", "active", { readiness: null })), { text: null, tone: "online" });
+  assert.deepEqual(serviceLine(svc("llama", "active")), { text: null, tone: "online" });
+  assert.deepEqual(serviceLine(svc("ace-music", "inactive", { readiness: "warming" })), { text: null, tone: "off" });
 });
